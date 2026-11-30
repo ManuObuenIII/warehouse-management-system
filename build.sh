@@ -44,7 +44,7 @@ cat <<'EOF'
 <script>
 // shows any start-up error on screen, so it can be reported
 window.addEventListener('error', function (e) { var b = document.getElementById('booterr'); if (!b) { b = document.createElement('div'); b.id = 'booterr'; b.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:99999;background:#3a0d12;color:#fff;border:1px solid #ff5a52;border-radius:10px;padding:12px 14px;font:14px/1.4 system-ui,sans-serif;white-space:pre-wrap'; (document.body || document.documentElement).appendChild(b); }
-  b.textContent = 'The app hit an error: ' + (e.message || e.error) + (e.lineno ? ' (line ' + e.lineno + ')' : '') + '\nPlease send a screenshot of this box.'; });
+  b.textContent = 'The app hit an error: ' + (e.message || e.error) + (e.lineno ? ' (line ' + e.lineno + ')' : '') + (window.WMS_LOADER ? ' [' + window.WMS_LOADER + ']' : ' [unpacked file]') + '\nPlease send a screenshot of this box.'; });
 </script>
 <script>
 {

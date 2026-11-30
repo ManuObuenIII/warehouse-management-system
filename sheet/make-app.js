@@ -6,6 +6,7 @@ const fs = require('fs'), zlib = require('zlib'), path = require('path');
 const root = path.join(__dirname, '..');
 const html = fs.readFileSync(path.join(root, 'index.html'));
 const b64 = zlib.gzipSync(html, { level: 9 }).toString('base64').match(/.{1,100}/g).join('\n');
+const stamp = 'index.html ' + new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
 const out = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -14,7 +15,7 @@ const out = `<!DOCTYPE html>
 <title>Warehouse Management System</title>
 </head>
 <body style="margin:0;background:#07070a;color:#fff;font:16px system-ui,sans-serif">
-<p id="wms-loading" style="margin:40px">Loading the warehouse app...</p>
+<p id="wms-loading" style="margin:40px">Loading the warehouse app... <span style="opacity:.5">(${stamp})</span></p>
 <!-- The whole app, compressed. Do not edit the lines below. Size check: ${html.length} -->
 <script type="text/plain" id="wms-app">
 ${b64}
@@ -29,7 +30,7 @@ ${b64}
     for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
     new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).text().then(function (html) {
       if (html.length < ${Math.floor(html.length * 0.98)}) { fail('the file is incomplete'); return; }
-      document.open(); document.write(html); document.close();
+      window.WMS_LOADER = '${stamp}'; document.open(); document.write(html); document.close();
     }, function (e) { fail('the file is damaged (' + e.message + ')'); });
   } catch (e) { fail('the file is damaged (' + e.message + ')'); }
 })();
