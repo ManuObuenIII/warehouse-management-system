@@ -47,7 +47,7 @@ function showKiosk() {
         <div class="pinpad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 'C', 0, '⌫'].map(k => `<button data-k="${k}">${k}</button>`).join('')}</div>`}
       <p class="lerr" style="color:${ok ? 'var(--good)' : 'var(--bad)'};font-size:16px;text-align:center">${esc(msg)}</p>
       <div class="toolbar" style="justify-content:center;margin:4px 0 0">${sel ? '<button class="btn" data-k="back">Back</button>' : ''}<button class="btn ghost" id="kexit">Staff sign-in</button></div></div></div>`;
-    $('#kexit').onclick = () => { clearInterval(kioskT); showLogin(); };
+    $('#kexit').onclick = () => { clearInterval(kioskT); if (serverAuth() && SYNC.token) push().finally(serverLogout); showLogin(); };
     $$('[data-emp]').forEach(b => b.onclick = () => { sel = b.dataset.emp; pin = ''; draw(); });
     $$('.logincard [data-k]').forEach(b => b.onclick = () => press(b.dataset.k));
   };

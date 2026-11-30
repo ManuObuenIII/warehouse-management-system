@@ -130,12 +130,7 @@ function applyImport(kind, plan, opt) {
   if (kind === 'items') db.items.sort((a, b) => a.code.localeCompare(b.code));
   return stockSet;
 }
-function clearDemo() {
-  ['pos', 'rrs', 'sos', 'drs', 'invoices', 'returns', 'receipts', 'moves', 'transfers', 'apPays', 'creditApps', 'attendance', 'payrolls'].forEach(k => db[k] = []);
-  db.items = []; db.customers = []; db.suppliers = []; db.employees = []; db.seq = {};
-  for (const k of Object.keys(photos)) delete photos[k]; if (photoDB) idbDo('readwrite', s => s.clear()).catch(() => { });
-  db.settings.ownData = true;
-}
+function clearDemo() { startFresh({ users: false, oneWh: false }); }
 function importTemplate(kind) {
   const K = IMP[kind], ex = { items: ['ITEM001', 'Sample item 500ml', '', 'Brand', 'Beverages', 'Saleable Items', 'BTL', 1, 1, 25, 25, 32, 0, 0, 0, 0, 0, 50, 'Y', 'N', 'N', '', 'OSK', 'A-01-1', '', 'N', 120],
     customers: ['C001', 'Sample Store', '123 Rizal Ave., Manila', 'MNL', 'N30', 100000, 'E06', '000-000-000-000', 'Juan Dela Cruz', '0917 000 0000'],
@@ -213,6 +208,7 @@ async function restoreData(d) {
 }
 function backupDue() { const l = db.settings.lastBackup; return !l || daysBetween(l, todayISO()) >= 7; }
 function backupBanner() {
+  if (typeof serverAuth === 'function' && serverAuth()) return ''; // the Google Sheet backs itself up every night
   if (!canAct('export') || !backupDue()) return '';
   const l = db.settings.lastBackup;
   return `<div class="card warnbox bkbar" style="margin-bottom:14px"><span>${l ? `Your last backup file was saved ${daysBetween(l, todayISO())} days ago.` : 'You have not saved a backup file yet.'} Everything lives in this browser, so keep a copy on a USB drive or Google Drive every week.</span><button class="btn sm pri" data-act="bk-dl">Save backup now</button></div>`;

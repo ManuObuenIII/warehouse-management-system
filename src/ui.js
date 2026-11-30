@@ -14,6 +14,7 @@ const discText = d => (d || []).filter(x => +x).join('+');
 
 function toast(msg) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.append(t); setTimeout(() => t.remove(), 2600); }
 function modal({ title, body, foot = '', narrow = false, mount }) {
+  if ($('#modal.must')) return $('#modal.must'); // a required step (like choosing a password) stays on top
   closeModal();
   const m = document.createElement('div'); m.className = 'modal'; m.id = 'modal';
   m.innerHTML = `<div class="dlg ${narrow ? 'narrow' : ''}" role="dialog" aria-modal="true" aria-labelledby="mt"><header><h2 id="mt">${title}</h2><button class="x" data-act="close" aria-label="Close">×</button></header><div class="body">${body}</div>${foot ? `<footer>${foot}</footer>` : ''}</div>`;
@@ -22,7 +23,7 @@ function modal({ title, body, foot = '', narrow = false, mount }) {
   const f = m.querySelector('input:not([type=hidden]),select'); f && f.focus();
   return m;
 }
-function closeModal() { $('#modal')?.remove(); }
+function closeModal(force) { const m = $('#modal'); if (m && (force === true || !m.classList.contains('must'))) m.remove(); }
 function confirmBox(text, ok, label = 'Confirm') {
   modal({ title: 'Please confirm', narrow: true, body: `<p>${esc(text)}</p>`, foot: `<button class="btn" data-act="close">Cancel</button><button class="btn pri" id="cfm">${esc(label)}</button>`,
     mount: m => $('#cfm', m).onclick = () => { closeModal(); ok(); } });

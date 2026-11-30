@@ -13,11 +13,15 @@ function dayFactor(d) { const h = holidayOf(d), rest = isSun(d);
 function leaveUsed(e, year) { return (db.attendance || []).filter(r => r.emp === e.code && r.type === 'Leave' && r.date.startsWith(year)).length; }
 function leaveLeft(e, year) { return Math.max(0, (e.leave ?? 5) - leaveUsed(e, year)); }
 
-// 2025 contribution tables (employee and employer shares, per month)
-const msc = monthly => Math.min(35000, Math.max(5000, Math.round(monthly / 500) * 500));
-const sssEE = monthly => msc(monthly) * 0.05, sssER = monthly => msc(monthly) * 0.10, sssEC = monthly => msc(monthly) < 15000 ? 10 : 30;
-const philEE = monthly => Math.min(100000, Math.max(10000, monthly)) * 0.05 / 2, philER = philEE;
-const hdmfEE = monthly => Math.min(monthly, 10000) * 0.02, hdmfER = hdmfEE;
+// Contribution rates. Checked in November 2026: the same in 2026 as in 2025. They can be changed in
+// Payroll > Rates when SSS, PhilHealth or Pag-IBIG publish new ones, without changing the program.
+const RATE_DEFAULTS = { year: 2026, sssMin: 5000, sssMax: 35000, sssStep: 500, sssEE: 5, sssER: 10, ecLow: 10, ecHigh: 30, ecAt: 15000, philRate: 5, philFloor: 10000, philCeil: 100000, hdmfRate: 2, hdmfMax: 10000 };
+const RATES = () => ({ ...RATE_DEFAULTS, ...(db.settings.payRates || {}) });
+const msc = monthly => { const R = RATES(); return Math.min(R.sssMax, Math.max(R.sssMin, Math.round(monthly / R.sssStep) * R.sssStep)); };
+const sssEE = monthly => msc(monthly) * RATES().sssEE / 100, sssER = monthly => msc(monthly) * RATES().sssER / 100, sssEC = monthly => msc(monthly) < RATES().ecAt ? RATES().ecLow : RATES().ecHigh;
+const philEE = monthly => { const R = RATES(); return Math.min(R.philCeil, Math.max(R.philFloor, monthly)) * R.philRate / 100 / 2; }, philER = philEE;
+const hdmfEE = monthly => Math.min(monthly, RATES().hdmfMax) * RATES().hdmfRate / 100, hdmfER = hdmfEE;
+// BIR withholding tax, semi-monthly (TRAIN law table in force since January 2023, unchanged in 2026)
 function wtaxSemi(t) { const B = [[10417, 0, 0], [16667, 0, .15], [33333, 937.5, .2], [83333, 4270.7, .25], [333333, 16770.7, .3], [Infinity, 91770.7, .35]];
   let lo = 0; for (const [hi, base, r] of B) { if (t < hi) return r ? base + (t - lo) * r : 0; lo = hi; } return 0; }
 
@@ -90,10 +94,11 @@ function remCSV() { const m = ui.remM, { rows } = remRows(m), q = v => /[",\n]/.
 // ----- page -----
 function pagePayroll() {
   ui.pay ||= prevCutoff(cutoff(todayISO())); ui.payTab ||= 'run'; const c = ui.pay, tab = ui.payTab;
-  const tabs = `<div class="tabs" style="margin:0 0 14px">${[['run', 'Payroll'], ['13m', '13th month'], ['rem', 'Remittances'], ['hol', 'Holidays']].map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-act="pay-tab" data-a="${k}">${l}</button>`).join('')}</div>`;
+  const tabs = `<div class="tabs" style="margin:0 0 14px">${[['run', 'Payroll'], ['13m', '13th month'], ['rem', 'Remittances'], ['hol', 'Holidays'], ['rates', 'Rates']].map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-act="pay-tab" data-a="${k}">${l}</button>`).join('')}</div>`;
   if (tab === '13m') return payPage13(tabs);
   if (tab === 'rem') return payPageRem(tabs);
   if (tab === 'hol') return payPageHol(tabs);
+  if (tab === 'rates') return payPageRates(tabs);
   const posted = regPayrolls().find(p => p.from === c.from), rows = payRows(c);
   const cuts = []; let k = cutoff(todayISO()); for (let n = 0; n < 8; n++) { cuts.push(k); k = prevCutoff(k); }
   const tot = f => sum(rows, r => r[f] || 0), hols = (db.holidays || []).filter(h => h.date >= c.from && h.date <= c.to);
@@ -135,13 +140,13 @@ function payPageRem(tabs) {
   <div class="card">${table([{ h: 'Employee', v: r => `<b>${esc(r.e?.name)}</b>` }, { h: 'Gross', num: 1, v: r => peso(r.gross) },
     { h: 'SSS EE', num: 1, v: r => peso(r.sss) }, { h: 'SSS ER + EC', num: 1, v: r => peso(r.ssser + r.ec) }, { h: 'PhilHealth EE', num: 1, v: r => peso(r.phil) }, { h: 'PhilHealth ER', num: 1, v: r => peso(r.philer) },
     { h: 'Pag-IBIG EE', num: 1, v: r => peso(r.hdmf) }, { h: 'Pag-IBIG ER', num: 1, v: r => peso(r.hdmfer) }, { h: 'Tax', num: 1, v: r => peso(r.tax) }], rows, { empty: 'No posted payroll for this month yet.' })}
-  <p class="small muted">Uses the 2025 rates: SSS 15% of the monthly salary credit (5% employee, 10% employer, plus ₱10 or ₱30 EC), PhilHealth 5% split equally, Pag-IBIG 2% each on up to ₱10,000. Check deadlines on each agency's schedule; BIR 1601-C is due on the 10th of the next month.</p></div>`;
+  <p class="small muted">${ratesLine()} <a href="#" data-act="pay-tab" data-a="rates">See or change the rates</a>. Check deadlines on each agency's schedule; BIR 1601-C is due on the 10th of the next month.</p></div>`;
 }
 function payPageHol(tabs) {
   const Y = ui.yHol ||= todayISO().slice(0, 4), list = (db.holidays || []).filter(h => h.date.startsWith(Y)).sort((a, b) => a.date.localeCompare(b.date));
   return `${pageHead('Holidays', 'Regular holidays and special non-working days used for holiday pay. Update this list each year from the Proclamation of Malacañang.', `<button class="btn pri" data-act="hol-new">Add holiday</button>`)}
   ${tabs}
-  <div class="toolbar">${[+Y - 1, +Y, +Y + 1].map(y => `<button class="btn sm ${String(y) === Y ? 'pri' : ''}" data-act="hol-year" data-a="${y}">${y}</button>`).join('')}</div>
+  <div class="toolbar">${[+Y - 1, +Y, +Y + 1].map(y => `<button class="btn sm ${String(y) === Y ? 'pri' : ''}" data-act="hol-year" data-a="${y}">${y}</button>`).join('')}${!(db.holidays || []).some(h => h.date.startsWith(String(+Y + 1))) ? `<button class="btn sm" data-act="hol-next" data-a="${Y}">Fill in ${+Y + 1} from ${Y}</button>` : ''}</div>
   <div class="card">${table([{ h: 'Date', v: h => `${fdate(h.date)} <span class="small muted">${new Date(h.date + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'short' })}</span>` }, { h: 'Holiday', v: h => esc(h.name) },
     { h: 'Type', v: h => h.type === 'Regular' ? '<span class="tag t-warn">Regular holiday</span>' : '<span class="tag t-info">Special non-working</span>' }, { h: '', v: h => `<button class="btn sm ghost" data-act="hol-del" data-d="${h.date}">Remove</button>` }], list, { empty: `No holidays entered for ${Y}. Add them from the official proclamation.` })}
   <p class="small muted">Islamic holidays (Eid'l Fitr and Eid'l Adha) are announced shortly before the date. Adjust them here when the government confirms. Local holidays, such as a city's founding day, can be added as special days.</p></div>`;

@@ -82,10 +82,12 @@ const ACTS = {
   'void-or': b => reasonBox(`Void receipt ${b.dataset.no}?`, 'Payments it applied go back to the invoices as unpaid. Use this for bounced checks or receipts entered by mistake.', r => { const err = voidReceipt(b.dataset.no, r); if (err) { toast(err); return; } closeModal(); commit(`${b.dataset.no} voided.`); }),
   'credit-apply': b => { const c = b.dataset.cust, amt = custCredit(c); confirmBox(`Apply ${peso(amt)} of credit to ${cust(c).name}'s oldest open invoices?`, () => { const a = applyCredit(c, todayISO()); closeModal(); commit(a ? `${a.no}: ${peso(a.amount)} applied.` : 'Nothing to apply.'); }); },
   'gl-csv': () => saveFile(`journal_${ui.gl.from}_to_${ui.gl.to}.csv`, '\ufeff' + glCSV()),
-  kiosk: () => confirmBox('Open the time clock on this device? Staff will need to sign in again afterwards.', () => { closeModal(); logout(); showKiosk(); }),
+  kiosk: () => confirmBox('Open the time clock on this device? Staff will need to sign in again afterwards.', () => { closeModal(); if (serverAuth()) { audit('Opened the time clock', ''); save(); currentUser = null; try { sessionStorage.removeItem('wms-session'); localStorage.removeItem('wms-remember'); } catch (e) { } showKiosk(); } else { logout(); showKiosk(); } }),
   'att-new': () => attForm(), 'att-edit': b => attForm(b.dataset.emp, b.dataset.d), 'pin-set': b => pinForm(b.dataset.emp),
   'pay-cut': b => { ui.pay = cutoff(b.dataset.a); render(); }, 'pay-post': () => confirmBox(`Post payroll for ${ui.pay.label}? Attendance for this period is then locked into the payroll.`, () => { const p = postPayroll(ui.pay); closeModal(); commit(p ? `${p.no} posted. Net pay ${peso(p.net)}.` : 'Already posted.'); }),
-  'sync-off': () => confirmBox('Disconnect this device from the server? It keeps a copy of the data but stops sharing changes.', () => { localStorage.removeItem('wms-sync'); SYNC.on = false; clearInterval(SYNC.poll); commit('Disconnected. This device now works on its own.'); }),
+  'sync-off': () => confirmBox(serverAuth() ? 'Disconnect this device from the Google Sheet? It keeps a copy of the data but stops sharing changes. Passwords stay in the sheet, so you choose a password for this device next, and other people cannot sign in here until an Admin sets theirs.' : 'Disconnect this device from the server? It keeps a copy of the data but stops sharing changes.', () => {
+    const sa = serverAuth(); if (sa) { serverLogout(); forgetBase(); } localStorage.removeItem('wms-sync'); SYNC.on = false; SYNC.offline = false; clearInterval(SYNC.poll); commit('Disconnected. This device now works on its own.');
+    if (sa && currentUser) { try { sessionStorage.setItem('wms-session', currentUser.username); } catch (e) { } forcePw(currentUser, null, 'This device now works on its own and checks passwords itself.'); } }),
   'sync-clock': async () => { try { const link = await syncClockLink();
     modal({ title: 'Time clock for phones', narrow: true, body: `<p style="margin-top:0">Send this link to drivers and staff. On their phone it opens only the time clock: they tap their name and enter their PIN. It cannot see any other data.</p><textarea readonly style="height:80px;font-family:monospace;font-size:13px">${esc(link)}</textarea><p class="small muted">Clock-ins use the server's Philippine time, and the phone's location if the employee allows it.</p>`,
       foot: `<button class="btn" data-act="close">Close</button><button class="btn pri" id="cpl">Copy link</button>`, mount: m => $('#cpl', m).onclick = async () => { try { await navigator.clipboard.writeText(link); toast('Link copied.'); } catch (e) { toast('Select the link and copy it.'); } } }); } catch (e) { toast('Cannot reach the server.'); } },
@@ -108,8 +110,11 @@ const ACTS = {
   'rep-csv': () => saveFile(`inventory-report_${ui.rep.from}_to_${ui.rep.to}.csv`, '\ufeff' + repCSV()),
   'rep-copy': async () => { const t = repCSV().split('\n').map(l => l.match(/("([^"]|"")*"|[^,]*)(,|$)/g).filter(x => x !== '').map(c => c.replace(/,$/, '').replace(/^"|"$/g, '').replace(/""/g, '"')).join('\t')).join('\n'); try { await navigator.clipboard.writeText(t); toast('Copied. Paste into Excel or Google Sheets.'); } catch (e) { modal({ title: 'Copy the report', body: `<textarea style="height:260px;font-family:monospace;font-size:12px">${esc(t)}</textarea>` }); } },
   export: exportBox, import: importBox,
-  reset: () => confirmBox('Replace everything with fresh demo data? Users stay.', () => { const cu = currentUser.username, us = db.users; currentUser = null; seed(); db.users = us; currentUser = us.find(u => u.username === cu); commit('Demo data reloaded.'); location.hash = 'dashboard'; }),
-  blank: () => confirmBox('Clear all transactions and stock? Master files stay.', () => { ['pos', 'rrs', 'sos', 'drs', 'invoices', 'returns', 'receipts', 'moves'].forEach(k => db[k] = []); db.seq = {}; db.items.forEach(i => i.onHand = 0); commit('Transactions cleared.'); })
+  reset: () => confirmBox('Replace everything with the demo data again? Users stay. Use this only to try the app.', () => { const cu = currentUser.username, us = db.users; currentUser = null; seed(); db.users = us; currentUser = us.find(u => u.username === cu); commit('Demo data reloaded.'); location.hash = 'dashboard'; }),
+  fresh: () => freshForm(), 'gs-hide': () => { db.settings.setupDone = todayISO(); commit('Getting started list hidden. You can show it again in Settings.'); }, 'gs-show': () => { delete db.settings.setupDone; commit(''); location.hash = 'dashboard'; },
+  'gs-bk': async () => { try { const r = await sheetCall({ action: 'backup' }); ui.bk = r; toast('Backup saved in your Google Drive.'); render(); } catch (e) { toast(e.status ? e.message : 'Cannot reach the Google Sheet.'); } },
+  'gs-rep': async () => { try { await sheetCall({ action: 'reports' }); toast('The report tabs in the spreadsheet are up to date.'); } catch (e) { toast(e.status ? e.message : 'Cannot reach the Google Sheet.'); } },
+  'rates-edit': () => ratesForm(), 'hol-next': () => holNextYear()
 };
 document.addEventListener('click', e => {
   if (!e.target.closest('.qnew') || e.target.closest('[data-closeq]')) { const q = $('#qmenu'); if (q) q.innerHTML = ''; }
@@ -229,13 +234,16 @@ let idleT; const bump = () => { clearTimeout(idleT); idleT = setTimeout(() => { 
 ['click', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, bump, { passive: true })); bump();
 // boot
 try { const s = localStorage.getItem(KEY); if (s) db = JSON.parse(s); } catch (e) { db = null; }
-if (!db || !db.items) seed(); else { migrate(); save(); }
-ensureUsers();
+const SA = serverAuth();
+if (!SA) { if (!db || !db.items) seed(); else { migrate(); save(); } ensureUsers(); }
+else if (db && db.items) { try { migrate(); } catch (e) { db = null; } } else db = null;
 const wantClock = new URLSearchParams(location.search).has('clock') || (!syncCfg() && localStorage.getItem('wms-clock'));
-if (!wantClock) { if (resumeSession()) render(); else showLogin(); }
+if (SA && !wantClock) waitScreen('Connecting to your Google Sheet…');
+else if (!wantClock) { if (resumeSession()) render(); else showLogin(); }
 Promise.all([loadPhotos(), gasParams()]).then(async () => {
   if (wantClock && await phoneClock()) return;
+  if (SA) { await serverBoot(); return; }
   if (syncCfg() && await syncStart()) { if (currentUser || resumeSession()) render(); else showLogin(); } else { save(); if (currentUser) render(); }
 });
-setTimeout(snapshot, 4000);
-window.wms = { get db() { return db; }, get user() { return currentUser; }, item, poStatus, invBal, invStatus, snapshot, snapList }; // console access for power users
+setTimeout(() => { if (db?.items) snapshot(); }, 4000);
+window.wms = { get db() { return db; }, get user() { return currentUser; }, get sync() { return SYNC; }, pull, push, item, poStatus, invBal, invStatus, snapshot, snapList }; // console access for power users

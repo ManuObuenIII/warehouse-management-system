@@ -31,7 +31,7 @@ function pageDashboard() {
   const onRoad = db.drs.filter(d => ['Loaded', 'In transit'].includes(d.status)).length;
   const ageMax = Math.max(...Object.values(age), 1);
   return `${pageHead(`Sales are ${sL ? (sMTD >= sL ? 'ahead of' : 'behind') : 'tracking'} last month; ${low.length} item${low.length === 1 ? '' : 's'} need re-ordering`, `${esc(db.settings.company)} · as of ${fdate(T)} · amounts in PHP, sales net of VAT`, `<a class="btn" href="#catalog">Open catalog</a><a class="btn pri" href="#sales-orders" data-new="so">New sales order</a>`)}
-  ${currentUser?.role === 'Owner' ? '<div class="card" style="margin-bottom:14px;padding:10px 14px"><span class="small">You are signed in as <b>Owner</b>: you can open, print and download everything, but not change anything.</span></div>' : ''}${backupBanner()}
+  ${currentUser?.role === 'Owner' ? '<div class="card" style="margin-bottom:14px;padding:10px 14px"><span class="small">You are signed in as <b>Owner</b>: you can open, print and download everything, but not change anything.</span></div>' : ''}${backupBanner()}${gettingStarted()}
   <div class="grid kpis">
     ${k('Sales this month', pesoK(sMTD), chg(sMTD, sL))}
     ${k('Gross margin this month', (gm * 100).toFixed(1) + '%', `${pesoK(sMTD - cogs)} gross profit`)}

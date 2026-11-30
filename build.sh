@@ -49,7 +49,7 @@ window.addEventListener('error', function (e) { var b = document.getElementById(
 <script>
 {
 EOF
-cat src/core.js src/pwa.js src/art.js src/seed.js src/ui.js src/dashboard.js src/catalog.js src/purchasing.js src/sales.js src/billing.js src/masters.js src/report.js src/ext.js src/ext2.js src/ext3.js src/ext4.js src/ext5.js src/ext6.js src/sync.js src/auth.js src/main.js
+cat src/core.js src/pwa.js src/art.js src/seed.js src/ui.js src/dashboard.js src/catalog.js src/purchasing.js src/sales.js src/billing.js src/masters.js src/report.js src/ext.js src/ext2.js src/ext3.js src/ext4.js src/ext5.js src/ext6.js src/sync.js src/auth.js src/ext7.js src/main.js
 cat <<'EOF'
 }
 </script>

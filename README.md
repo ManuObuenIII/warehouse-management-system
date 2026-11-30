@@ -7,17 +7,38 @@ To run the app from a Google Sheet, you only need two files:
 - [`sheet/Code.gs`](sheet/Code.gs): paste into **Code.gs** in Extensions → Apps Script
 - [`sheet/index.html`](sheet/index.html): add an HTML file named **index** and paste this in
 
-Open each file on GitHub, click **Copy raw file**, and paste it in. Full steps are in [`sheet/SETUP.md`](sheet/SETUP.md).
+Open each file on GitHub, click **Copy raw file**, and paste it in. Full steps are in [`sheet/SETUP.md`](sheet/SETUP.md),
+including how to make a template sheet so a new install is just File → Make a copy, Warehouse → Set up, and Deploy.
 
 ## Sign in
-Demo accounts (change the passwords in Settings → Users): admin/admin123, warehouse/warehouse123, sales/sales123, accounting/accounting123.
-Roles: Admin (everything), Warehouse (items, photos, receiving, stock counts, deliveries), Sales (sales orders, returns),
-Accounting (purchase orders, billing, returns, collections). Passwords are salted and hashed, but this is access control
-inside one browser, not server-grade security.
+- **On a Google Sheet:** the first person to open the web app does a one-time setup with the office key from the sheet's
+  **Start here** tab and makes the first Admin account. Passwords are checked by the sheet's program; the app never receives them.
+- **On its own (index.html or the desktop app before connecting):** demo accounts exist for trying the app. Each one must
+  choose a new password at its first sign-in. Ask the developer for the demo sign-in.
+
+Roles: Admin (everything), Owner (sees everything, changes nothing), Warehouse (items, photos, receiving, stock counts, deliveries),
+Sales (sales orders, returns), Accounting (purchase orders, billing, returns, collections, payroll).
+People whose password was set by an Admin choose their own at the first sign-in.
 
 ## Run it
 Open `index.html` in Chrome, Edge or Firefox. No install, no server. Data is saved in that browser (localStorage).
 Use Settings → Copy backup / Restore from backup to move data between computers.
+
+## Added in v7 (going live)
+- **Passwords checked on Google's side** when the app runs on the Google Sheet, with sign-in sessions, a 5-try lockout,
+  and Admin-only user changes. The office key is only used once, for the first-time setup screen.
+- **Demo passwords must be changed** at the first sign-in, and new users choose their own password.
+- **Start fresh** (Settings, or the Getting started list) removes all demo records and keeps company settings, your account,
+  chart of accounts, units, terms, currencies and holidays.
+- **Getting started list** on the Admin's dashboard: password, demo data, company and TIN, items, customers, staff accounts,
+  time clock PINs, backups and BIR details.
+- **Nightly backups** of the Google Sheet (a copy of the spreadsheet and a restorable backup file, last 30 kept) and
+  **report tabs** in the spreadsheet (stock, receivables, sales by month), rebuilt every hour.
+- **Warehouse menu** in the spreadsheet: Set up, Back up now, Refresh report tabs, Reset admin password.
+- **Offline**: a bar shows when changes are waiting; the desktop and installed apps keep them even if closed.
+- **Faster saves**: only changed records are written to the sheet and downloaded by other devices.
+- **Payroll rates** are editable (Payroll → Rates). The 2026 SSS, PhilHealth and Pag-IBIG rates were checked in
+  November 2026 and are unchanged from 2025. Holidays for the next year can be filled in with one click.
 
 ## Flow
 Purchase order (foreign currency, FX rate, freight/insurance/duty/brokerage → landed cost per unit)

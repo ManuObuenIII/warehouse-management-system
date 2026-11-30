@@ -107,6 +107,7 @@ function seed() {
       comment: '', supplier: sup, bin, img: '', art: { shape, c1, c2 }, onHand: 0, q, pop, base: cost });
   });
   migrate();
+  db.employees.forEach(e => { if (!e.pinHash) setPin(e, '1234'); }); // demo PIN, shown as a warning until changed
   const lotNo = d => 'L' + d.slice(2, 4) + d.slice(5, 7) + d.slice(8, 10);
   const expFor = (it, d, f = 1) => it.lotTracked ? addDays(d, Math.round(SHELF[it.desc] * f * (.85 + rnd() * .3))) : '';
   db.items.forEach(it => move(start, it.code, 'Opening', 'Opening balance', it.reorder * 3, it.cost, { lot: 'OPEN', exp: expFor(it, start, .55) }));
