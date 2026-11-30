@@ -1,0 +1,65 @@
+{
+  "name": "warehouse-management-system",
+  "productName": "Warehouse Management System",
+  "version": "1.0.0",
+  "description": "Warehouse Management System desktop app",
+  "author": "Warehouse",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "node make-ico.js && electron-builder --win --x64"
+  },
+  "devDependencies": {
+    "electron": "^45.0.0",
+    "electron-builder": "^26.0.0",
+    "resedit": "^2.0.0",
+    "png-to-ico": "^2.1.8"
+  },
+  "build": {
+    "appId": "ph.warehouse.wms",
+    "productName": "Warehouse Management System",
+    "files": [
+      "main.js",
+      "app/**",
+      "build/icon.png"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Warehouse",
+      "artifactName": "Warehouse-Setup-${version}.exe",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico"
+    },
+    "portable": {
+      "artifactName": "Warehouse-Portable-${version}.exe"
+    },
+    "afterPack": "./set-icon.js",
+    "publish": null
+  }
+}

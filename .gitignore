@@ -1,0 +1,9 @@
+node_modules/
+dist/
+desktop/dist/
+downloads/
+*.exe
+presentation*.pptx
+presentation.html
+.env
+.DS_Store
