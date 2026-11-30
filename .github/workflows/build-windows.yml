@@ -1,8 +1,11 @@
 name: Build Windows app
 
-# Runs when you push a version tag like v1.0.1, or when you click
-# "Run workflow" on the Actions tab.
+# Runs when you publish a release (or push a tag) named like v1.0.1, and
+# attaches the installers to that release. Clicking "Run workflow" on the
+# Actions tab builds them as a download on the run page instead.
 on:
+  release:
+    types: [published]
   push:
     tags:
       - "v*"
