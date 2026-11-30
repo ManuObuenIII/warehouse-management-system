@@ -6,7 +6,7 @@ const toCSV = rows => '﻿' + rows.map(r => r.map(csvQ).join(',')).join('\n');
 
 // ----- audit trail -----
 function audit(action, detail = '') {
-  if (!db) return; (db.audit ||= []).push({ at: new Date().toISOString(), user: currentUser?.username || '', action, detail: String(detail).slice(0, 300), page: (location.hash || '').slice(1, 40) });
+  if (!db) return; (db.audit ||= []).push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), at: new Date().toISOString(), user: currentUser?.username || '', action, detail: String(detail).slice(0, 300), page: (location.hash || '').slice(1, 40) });
   if (db.audit.length > 6000) db.audit.splice(0, db.audit.length - 6000);
 }
 function pageAudit() {

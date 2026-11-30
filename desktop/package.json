@@ -1,7 +1,7 @@
 {
   "name": "warehouse-management-system",
   "productName": "Warehouse Management System",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Warehouse Management System desktop app",
   "author": "Warehouse",
   "main": "main.js",

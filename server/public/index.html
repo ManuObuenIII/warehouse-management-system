@@ -66,7 +66,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 @media(max-width:1000px){.two{grid-template-columns:minmax(0,1fr)}}
 .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
 .toolbar .grow{flex:1 1 220px}
-input:not([type]),input[type=text],input[type=number],input[type=date],input[type=search],select,textarea{min-height:40px;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);width:100%}
+input:not([type]),input[type=text],input[type=password],input[type=number],input[type=date],input[type=search],select,textarea{min-height:40px;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);width:100%}
 textarea{min-height:64px}
 input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
 label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
@@ -401,6 +401,18 @@ input.cntq.flash{animation:cflash 1.2s ease}@keyframes cflash{0%{background:rgba
 .uchip{position:relative}.syncdot{position:absolute;right:2px;top:2px;width:10px;height:10px;border-radius:50%;display:none;border:2px solid var(--bg,#07070a)}
 .syncdot.ok,.syncdot.busy,.syncdot.bad{display:block}.syncdot.ok{background:#4fcf8a}.syncdot.busy{background:#f2b14c;animation:pulse 1s infinite alternate}.syncdot.bad{background:#ff5a52}
 @keyframes pulse{from{opacity:.4}to{opacity:1}}
+/* required steps and the offline bar */
+.modal.must .x { display: none; }
+#netbar { position: fixed; left: 50%; transform: translateX(-50%); top: 10px; z-index: 9000; max-width: min(680px, calc(100vw - 24px)); background: #3a2a0d; color: #ffe2a8; border: 1px solid #c99a3a; border-radius: 10px; padding: 9px 14px; font-size: 14px; line-height: 1.35; box-shadow: 0 6px 24px rgba(0,0,0,.4); }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.steps li { display: flex; gap: 10px; align-items: center; padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; }
+.steps li.done { opacity: .62; }
+.steps li .ck2 { width: 22px; height: 22px; flex: none; border-radius: 50%; border: 2px solid var(--muted); display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; }
+.steps li.done .ck2 { background: var(--good); border-color: var(--good); color: #04130b; }
+.steps li .grow { flex: 1; min-width: 0; }
+.steps li .btn { flex: none; }
+.pbar { height: 8px; border-radius: 6px; background: rgba(255,255,255,.08); overflow: hidden; margin: 6px 0 14px; }
+.pbar i { display: block; height: 100%; background: var(--good); }
 </style>
 </head>
 <body>
@@ -459,7 +471,7 @@ const by = (a, k) => Object.fromEntries(a.map(x => [x[k], x]));
 
 let db = null;
 const who = () => (typeof currentUser !== 'undefined' && currentUser) ? currentUser.username : 'system';
-function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); if (typeof scheduleSnap === 'function' && currentUser) scheduleSnap(); if (typeof SYNC !== 'undefined' && SYNC.on) schedulePush(); return true; } catch (e) { if (e && /quota/i.test(e.name + e.message) && typeof toast === 'function') toast('Browser storage is full. Copy a backup and remove some photos.'); return false; } }
+function save() { if (!db) return false; try { localStorage.setItem(KEY, JSON.stringify(db)); if (typeof scheduleSnap === 'function' && currentUser) scheduleSnap(); if (typeof SYNC !== 'undefined' && SYNC.on) schedulePush(); return true; } catch (e) { if (e && /quota/i.test(e.name + e.message) && typeof toast === 'function') toast('Browser storage is full. Copy a backup and remove some photos.'); return false; } }
 function nextNo(p) { db.seq[p] = (db.seq[p] || 0) + 1; return p + '-' + pad(db.seq[p]); }
 const item = c => db.items.find(i => i.code === c);
 const cust = c => db.customers.find(x => x.code === c);
@@ -706,8 +718,7 @@ function migrate() {
   db.attendance ||= []; db.payrolls ||= []; db.holidays ||= HOLIDAYS_2026.map(h => ({ ...h }));
   const RATE = { Driver: ['Daily', 750, '05:00', '14:00'], Helper: ['Daily', 695, '05:00', '14:00'], Sales: ['Monthly', 24000, '08:00', '17:00'], Warehouse: ['Monthly', 21000, '07:00', '16:00'], Collector: ['Daily', 720, '08:00', '17:00'] };
   db.employees.forEach(e => { if (!e.rateType) { const r = RATE[e.role] || ['Daily', 695, '08:00', '17:00']; Object.assign(e, { rateType: r[0], rate: r[1], shiftIn: r[2], shiftOut: r[3] }); }
-    if (e.leave === undefined) e.leave = 5;
-    if (!e.pinHash && typeof setPin === 'function') setPin(e, '1234'); });
+    if (e.leave === undefined) e.leave = 5; }); // new employees have no PIN until one is set (Attendance > Set PIN)
   [['2020', 'Accrued import charges', 'Liability'], ['2200', 'Customer advances', 'Liability'], ['2300', 'SSS, PhilHealth and Pag-IBIG payable', 'Liability'], ['2310', 'Withholding tax payable', 'Liability'], ['3000', 'Owner\'s equity – opening balances', 'Equity'], ['3100', 'Retained earnings', 'Equity'], ['5200', 'Salaries and wages', 'Expense'], ['5210', 'Employer SSS, PhilHealth and Pag-IBIG', 'Expense']].forEach(([code, name, type]) => { if (!db.accounts.some(a => a.code === code)) db.accounts.push({ code, name, type }); });
   db.accounts.sort((a, b) => a.code.localeCompare(b.code));
 }
@@ -927,6 +938,7 @@ function seed() {
       comment: '', supplier: sup, bin, img: '', art: { shape, c1, c2 }, onHand: 0, q, pop, base: cost });
   });
   migrate();
+  db.employees.forEach(e => { if (!e.pinHash) setPin(e, '1234'); }); // demo PIN, shown as a warning until changed
   const lotNo = d => 'L' + d.slice(2, 4) + d.slice(5, 7) + d.slice(8, 10);
   const expFor = (it, d, f = 1) => it.lotTracked ? addDays(d, Math.round(SHELF[it.desc] * f * (.85 + rnd() * .3))) : '';
   db.items.forEach(it => move(start, it.code, 'Opening', 'Opening balance', it.reorder * 3, it.cost, { lot: 'OPEN', exp: expFor(it, start, .55) }));
@@ -1050,6 +1062,7 @@ const discText = d => (d || []).filter(x => +x).join('+');
 
 function toast(msg) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.append(t); setTimeout(() => t.remove(), 2600); }
 function modal({ title, body, foot = '', narrow = false, mount }) {
+  if ($('#modal.must')) return $('#modal.must'); // a required step (like choosing a password) stays on top
   closeModal();
   const m = document.createElement('div'); m.className = 'modal'; m.id = 'modal';
   m.innerHTML = `<div class="dlg ${narrow ? 'narrow' : ''}" role="dialog" aria-modal="true" aria-labelledby="mt"><header><h2 id="mt">${title}</h2><button class="x" data-act="close" aria-label="Close">×</button></header><div class="body">${body}</div>${foot ? `<footer>${foot}</footer>` : ''}</div>`;
@@ -1058,7 +1071,7 @@ function modal({ title, body, foot = '', narrow = false, mount }) {
   const f = m.querySelector('input:not([type=hidden]),select'); f && f.focus();
   return m;
 }
-function closeModal() { $('#modal')?.remove(); }
+function closeModal(force) { const m = $('#modal'); if (m && (force === true || !m.classList.contains('must'))) m.remove(); }
 function confirmBox(text, ok, label = 'Confirm') {
   modal({ title: 'Please confirm', narrow: true, body: `<p>${esc(text)}</p>`, foot: `<button class="btn" data-act="close">Cancel</button><button class="btn pri" id="cfm">${esc(label)}</button>`,
     mount: m => $('#cfm', m).onclick = () => { closeModal(); ok(); } });
@@ -1111,7 +1124,7 @@ function pageDashboard() {
   const onRoad = db.drs.filter(d => ['Loaded', 'In transit'].includes(d.status)).length;
   const ageMax = Math.max(...Object.values(age), 1);
   return `${pageHead(`Sales are ${sL ? (sMTD >= sL ? 'ahead of' : 'behind') : 'tracking'} last month; ${low.length} item${low.length === 1 ? '' : 's'} need re-ordering`, `${esc(db.settings.company)} · as of ${fdate(T)} · amounts in PHP, sales net of VAT`, `<a class="btn" href="#catalog">Open catalog</a><a class="btn pri" href="#sales-orders" data-new="so">New sales order</a>`)}
-  ${currentUser?.role === 'Owner' ? '<div class="card" style="margin-bottom:14px;padding:10px 14px"><span class="small">You are signed in as <b>Owner</b>: you can open, print and download everything, but not change anything.</span></div>' : ''}${backupBanner()}
+  ${currentUser?.role === 'Owner' ? '<div class="card" style="margin-bottom:14px;padding:10px 14px"><span class="small">You are signed in as <b>Owner</b>: you can open, print and download everything, but not change anything.</span></div>' : ''}${backupBanner()}${gettingStarted()}
   <div class="grid kpis">
     ${k('Sales this month', pesoK(sMTD), chg(sMTD, sL))}
     ${k('Gross margin this month', (gm * 100).toFixed(1) + '%', `${pesoK(sMTD - cogs)} gross profit`)}
@@ -1648,9 +1661,10 @@ function pageSettings() {
     <label class="f"><span>VAT registration</span><select name="vatReg">${['VAT', 'Non-VAT'].map(o => `<option ${(s.vatReg || 'VAT') === o ? 'selected' : ''}>${o}</option>`).join('')}</select></label><label class="f"><span>Invoice series</span><input name="series" value="${esc(s.series || '')}" placeholder="SI-000001 to SI-999999"></label>
     <label class="f"><span>BIR CAS acknowledgement / PTU no.</span><input name="ptu" value="${esc(s.ptu || '')}" placeholder="Leave blank until BIR issues it"></label><label class="f"><span>Date issued</span><input type="date" name="ptuDate" value="${esc(s.ptuDate || '')}"></label>
     <div class="wide"><button class="btn pri">Save settings</button></div></form></div>
-  ${usersCard()}${backupCard()}${canAct('sync-off') ? syncCard() : ''}<div class="card"><h3>Your data</h3><p class="small muted" style="margin-top:0">Everything is saved in this browser (${(size / 1024).toFixed(0)} KB).${db.settings.ownData ? '' : ' You are looking at demo data.'}</p>
-    <div class="toolbar"><button class="btn pri" data-act="imp-x" data-k="items">Import from Excel or CSV</button><button class="btn" data-act="reset">Reload demo data</button><button class="btn" data-act="blank">Start empty</button></div>
-    <p class="small muted">Import brings in items, customers, suppliers or employees from your old system. It can remove the demo data first. Start empty keeps master files and clears all transactions and stock.</p></div></div>`;
+  ${usersCard()}${sheetCard()}${backupCard()}${canAct('sync-off') ? syncCard() : ''}<div class="card"><h3>Your data</h3><p class="small muted" style="margin-top:0">${serverAuth() && SYNC.on ? 'Saved in your Google Sheet' : 'Saved in this browser'} (${(size / 1024).toFixed(0)} KB).${db.settings.ownData ? '' : ' <b>You are looking at demo data.</b>'}</p>
+    <div class="toolbar">${db.settings.ownData ? '' : '<button class="btn pri" data-act="fresh">Start fresh (remove demo data)</button>'}<button class="btn ${db.settings.ownData ? 'pri' : ''}" data-act="imp-x" data-k="items">Import from Excel or CSV</button></div>
+    <p class="small muted">${db.settings.ownData ? '' : 'Start fresh removes the demo items, customers, orders and other records and keeps your settings. '}Import brings in items, customers, suppliers or employees from your old system.</p>
+    <details><summary class="small muted" style="cursor:pointer">More</summary><div class="toolbar" style="margin-top:8px">${db.settings.ownData ? '<button class="btn" data-act="fresh">Start fresh again (removes everything)</button>' : ''}<button class="btn ghost" data-act="reset">Load the demo data (to practise)</button>${db.settings.setupDone ? '<button class="btn ghost" data-act="gs-show">Show the Getting started list</button>' : ''}</div></details></div></div>`;
 }
 function exportBox() {
   const txt = JSON.stringify({ ...db, photos: { ...photos } });
@@ -1995,7 +2009,7 @@ function showKiosk() {
         <div class="pinpad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 'C', 0, '⌫'].map(k => `<button data-k="${k}">${k}</button>`).join('')}</div>`}
       <p class="lerr" style="color:${ok ? 'var(--good)' : 'var(--bad)'};font-size:16px;text-align:center">${esc(msg)}</p>
       <div class="toolbar" style="justify-content:center;margin:4px 0 0">${sel ? '<button class="btn" data-k="back">Back</button>' : ''}<button class="btn ghost" id="kexit">Staff sign-in</button></div></div></div>`;
-    $('#kexit').onclick = () => { clearInterval(kioskT); showLogin(); };
+    $('#kexit').onclick = () => { clearInterval(kioskT); if (serverAuth() && SYNC.token) push().finally(serverLogout); showLogin(); };
     $$('[data-emp]').forEach(b => b.onclick = () => { sel = b.dataset.emp; pin = ''; draw(); });
     $$('.logincard [data-k]').forEach(b => b.onclick = () => press(b.dataset.k));
   };
@@ -2193,12 +2207,7 @@ function applyImport(kind, plan, opt) {
   if (kind === 'items') db.items.sort((a, b) => a.code.localeCompare(b.code));
   return stockSet;
 }
-function clearDemo() {
-  ['pos', 'rrs', 'sos', 'drs', 'invoices', 'returns', 'receipts', 'moves', 'transfers', 'apPays', 'creditApps', 'attendance', 'payrolls'].forEach(k => db[k] = []);
-  db.items = []; db.customers = []; db.suppliers = []; db.employees = []; db.seq = {};
-  for (const k of Object.keys(photos)) delete photos[k]; if (photoDB) idbDo('readwrite', s => s.clear()).catch(() => { });
-  db.settings.ownData = true;
-}
+function clearDemo() { startFresh({ users: false, oneWh: false }); }
 function importTemplate(kind) {
   const K = IMP[kind], ex = { items: ['ITEM001', 'Sample item 500ml', '', 'Brand', 'Beverages', 'Saleable Items', 'BTL', 1, 1, 25, 25, 32, 0, 0, 0, 0, 0, 50, 'Y', 'N', 'N', '', 'OSK', 'A-01-1', '', 'N', 120],
     customers: ['C001', 'Sample Store', '123 Rizal Ave., Manila', 'MNL', 'N30', 100000, 'E06', '000-000-000-000', 'Juan Dela Cruz', '0917 000 0000'],
@@ -2276,6 +2285,7 @@ async function restoreData(d) {
 }
 function backupDue() { const l = db.settings.lastBackup; return !l || daysBetween(l, todayISO()) >= 7; }
 function backupBanner() {
+  if (typeof serverAuth === 'function' && serverAuth()) return ''; // the Google Sheet backs itself up every night
   if (!canAct('export') || !backupDue()) return '';
   const l = db.settings.lastBackup;
   return `<div class="card warnbox bkbar" style="margin-bottom:14px"><span>${l ? `Your last backup file was saved ${daysBetween(l, todayISO())} days ago.` : 'You have not saved a backup file yet.'} Everything lives in this browser, so keep a copy on a USB drive or Google Drive every week.</span><button class="btn sm pri" data-act="bk-dl">Save backup now</button></div>`;
@@ -2306,11 +2316,15 @@ function dayFactor(d) { const h = holidayOf(d), rest = isSun(d);
 function leaveUsed(e, year) { return (db.attendance || []).filter(r => r.emp === e.code && r.type === 'Leave' && r.date.startsWith(year)).length; }
 function leaveLeft(e, year) { return Math.max(0, (e.leave ?? 5) - leaveUsed(e, year)); }
 
-// 2025 contribution tables (employee and employer shares, per month)
-const msc = monthly => Math.min(35000, Math.max(5000, Math.round(monthly / 500) * 500));
-const sssEE = monthly => msc(monthly) * 0.05, sssER = monthly => msc(monthly) * 0.10, sssEC = monthly => msc(monthly) < 15000 ? 10 : 30;
-const philEE = monthly => Math.min(100000, Math.max(10000, monthly)) * 0.05 / 2, philER = philEE;
-const hdmfEE = monthly => Math.min(monthly, 10000) * 0.02, hdmfER = hdmfEE;
+// Contribution rates. Checked in November 2026: the same in 2026 as in 2025. They can be changed in
+// Payroll > Rates when SSS, PhilHealth or Pag-IBIG publish new ones, without changing the program.
+const RATE_DEFAULTS = { year: 2026, sssMin: 5000, sssMax: 35000, sssStep: 500, sssEE: 5, sssER: 10, ecLow: 10, ecHigh: 30, ecAt: 15000, philRate: 5, philFloor: 10000, philCeil: 100000, hdmfRate: 2, hdmfMax: 10000 };
+const RATES = () => ({ ...RATE_DEFAULTS, ...(db.settings.payRates || {}) });
+const msc = monthly => { const R = RATES(); return Math.min(R.sssMax, Math.max(R.sssMin, Math.round(monthly / R.sssStep) * R.sssStep)); };
+const sssEE = monthly => msc(monthly) * RATES().sssEE / 100, sssER = monthly => msc(monthly) * RATES().sssER / 100, sssEC = monthly => msc(monthly) < RATES().ecAt ? RATES().ecLow : RATES().ecHigh;
+const philEE = monthly => { const R = RATES(); return Math.min(R.philCeil, Math.max(R.philFloor, monthly)) * R.philRate / 100 / 2; }, philER = philEE;
+const hdmfEE = monthly => Math.min(monthly, RATES().hdmfMax) * RATES().hdmfRate / 100, hdmfER = hdmfEE;
+// BIR withholding tax, semi-monthly (TRAIN law table in force since January 2023, unchanged in 2026)
 function wtaxSemi(t) { const B = [[10417, 0, 0], [16667, 0, .15], [33333, 937.5, .2], [83333, 4270.7, .25], [333333, 16770.7, .3], [Infinity, 91770.7, .35]];
   let lo = 0; for (const [hi, base, r] of B) { if (t < hi) return r ? base + (t - lo) * r : 0; lo = hi; } return 0; }
 
@@ -2383,10 +2397,11 @@ function remCSV() { const m = ui.remM, { rows } = remRows(m), q = v => /[",\n]/.
 // ----- page -----
 function pagePayroll() {
   ui.pay ||= prevCutoff(cutoff(todayISO())); ui.payTab ||= 'run'; const c = ui.pay, tab = ui.payTab;
-  const tabs = `<div class="tabs" style="margin:0 0 14px">${[['run', 'Payroll'], ['13m', '13th month'], ['rem', 'Remittances'], ['hol', 'Holidays']].map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-act="pay-tab" data-a="${k}">${l}</button>`).join('')}</div>`;
+  const tabs = `<div class="tabs" style="margin:0 0 14px">${[['run', 'Payroll'], ['13m', '13th month'], ['rem', 'Remittances'], ['hol', 'Holidays'], ['rates', 'Rates']].map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-act="pay-tab" data-a="${k}">${l}</button>`).join('')}</div>`;
   if (tab === '13m') return payPage13(tabs);
   if (tab === 'rem') return payPageRem(tabs);
   if (tab === 'hol') return payPageHol(tabs);
+  if (tab === 'rates') return payPageRates(tabs);
   const posted = regPayrolls().find(p => p.from === c.from), rows = payRows(c);
   const cuts = []; let k = cutoff(todayISO()); for (let n = 0; n < 8; n++) { cuts.push(k); k = prevCutoff(k); }
   const tot = f => sum(rows, r => r[f] || 0), hols = (db.holidays || []).filter(h => h.date >= c.from && h.date <= c.to);
@@ -2428,13 +2443,13 @@ function payPageRem(tabs) {
   <div class="card">${table([{ h: 'Employee', v: r => `<b>${esc(r.e?.name)}</b>` }, { h: 'Gross', num: 1, v: r => peso(r.gross) },
     { h: 'SSS EE', num: 1, v: r => peso(r.sss) }, { h: 'SSS ER + EC', num: 1, v: r => peso(r.ssser + r.ec) }, { h: 'PhilHealth EE', num: 1, v: r => peso(r.phil) }, { h: 'PhilHealth ER', num: 1, v: r => peso(r.philer) },
     { h: 'Pag-IBIG EE', num: 1, v: r => peso(r.hdmf) }, { h: 'Pag-IBIG ER', num: 1, v: r => peso(r.hdmfer) }, { h: 'Tax', num: 1, v: r => peso(r.tax) }], rows, { empty: 'No posted payroll for this month yet.' })}
-  <p class="small muted">Uses the 2025 rates: SSS 15% of the monthly salary credit (5% employee, 10% employer, plus ₱10 or ₱30 EC), PhilHealth 5% split equally, Pag-IBIG 2% each on up to ₱10,000. Check deadlines on each agency's schedule; BIR 1601-C is due on the 10th of the next month.</p></div>`;
+  <p class="small muted">${ratesLine()} <a href="#" data-act="pay-tab" data-a="rates">See or change the rates</a>. Check deadlines on each agency's schedule; BIR 1601-C is due on the 10th of the next month.</p></div>`;
 }
 function payPageHol(tabs) {
   const Y = ui.yHol ||= todayISO().slice(0, 4), list = (db.holidays || []).filter(h => h.date.startsWith(Y)).sort((a, b) => a.date.localeCompare(b.date));
   return `${pageHead('Holidays', 'Regular holidays and special non-working days used for holiday pay. Update this list each year from the Proclamation of Malacañang.', `<button class="btn pri" data-act="hol-new">Add holiday</button>`)}
   ${tabs}
-  <div class="toolbar">${[+Y - 1, +Y, +Y + 1].map(y => `<button class="btn sm ${String(y) === Y ? 'pri' : ''}" data-act="hol-year" data-a="${y}">${y}</button>`).join('')}</div>
+  <div class="toolbar">${[+Y - 1, +Y, +Y + 1].map(y => `<button class="btn sm ${String(y) === Y ? 'pri' : ''}" data-act="hol-year" data-a="${y}">${y}</button>`).join('')}${!(db.holidays || []).some(h => h.date.startsWith(String(+Y + 1))) ? `<button class="btn sm" data-act="hol-next" data-a="${Y}">Fill in ${+Y + 1} from ${Y}</button>` : ''}</div>
   <div class="card">${table([{ h: 'Date', v: h => `${fdate(h.date)} <span class="small muted">${new Date(h.date + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'short' })}</span>` }, { h: 'Holiday', v: h => esc(h.name) },
     { h: 'Type', v: h => h.type === 'Regular' ? '<span class="tag t-warn">Regular holiday</span>' : '<span class="tag t-info">Special non-working</span>' }, { h: '', v: h => `<button class="btn sm ghost" data-act="hol-del" data-d="${h.date}">Remove</button>` }], list, { empty: `No holidays entered for ${Y}. Add them from the official proclamation.` })}
   <p class="small muted">Islamic holidays (Eid'l Fitr and Eid'l Adha) are announced shortly before the date. Adjust them here when the government confirms. Local holidays, such as a city's founding day, can be added as special days.</p></div>`;
@@ -2469,7 +2484,7 @@ const toCSV = rows => '﻿' + rows.map(r => r.map(csvQ).join(',')).join('\n');
 
 // ----- audit trail -----
 function audit(action, detail = '') {
-  if (!db) return; (db.audit ||= []).push({ at: new Date().toISOString(), user: currentUser?.username || '', action, detail: String(detail).slice(0, 300), page: (location.hash || '').slice(1, 40) });
+  if (!db) return; (db.audit ||= []).push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), at: new Date().toISOString(), user: currentUser?.username || '', action, detail: String(detail).slice(0, 300), page: (location.hash || '').slice(1, 40) });
   if (db.audit.length > 6000) db.audit.splice(0, db.audit.length - 6000);
 }
 function pageAudit() {
@@ -2727,42 +2742,73 @@ function booksTab() {
 // ===== Shared online version: sync with the warehouse server =====
 // Off until a server is connected in Settings. Then every save is sent to the server, and other people's
 // changes are pulled in every few seconds. Changes made at the same moment are merged record by record.
-const SYNC = { renames: [], cx: {}, on: false, url: '', key: '', version: 0, base: {}, pushing: false, dirty: false, timer: null, poll: null, last: null, err: '', conflicts: 0 };
+const SYNC = { renames: [], cx: {}, on: false, url: '', key: '', token: '', version: 0, base: {}, pushing: false, dirty: false, timer: null, poll: null, last: null, err: '', conflicts: 0, offline: false, forceFull: false, polls: 0 };
 const syncCfg = () => { try { return JSON.parse(localStorage.getItem('wms-sync') || 'null'); } catch (e) { return null; } };
 // Two kinds of server: the Google Sheet (an Apps Script web app, see sheet/SETUP.md) or the older Node server.
 // Inside Apps Script the app talks to the script directly; elsewhere it posts to the web app address.
 const inGas = () => typeof google !== 'undefined' && !!(google.script && google.script.run);
 const sheetMode = () => inGas() || /script\.google(usercontent)?\.com|\/macros\/s\//.test(SYNC.url || '');
+// With the Google Sheet, people sign in on the server: the password is checked by Google, not in this browser.
+const serverAuth = () => inGas() || (!!syncCfg()?.url && /script\.google(usercontent)?\.com|\/macros\/s\//.test(syncCfg().url));
+const savedToken = () => { try { return sessionStorage.getItem('wms-token') || localStorage.getItem('wms-token') || ''; } catch (e) { return ''; } };
+function keepToken(t, remember) { try { sessionStorage.setItem('wms-token', t); if (remember) localStorage.setItem('wms-token', t); else localStorage.removeItem('wms-token'); } catch (e) { } SYNC.token = t; }
+function dropToken() { try { sessionStorage.removeItem('wms-token'); localStorage.removeItem('wms-token'); } catch (e) { } SYNC.token = ''; }
 function sheetReq(path, opt) {
   const [p, q] = path.split('?'), m = (opt.method || 'GET').toUpperCase(), b = opt.body || {}, k = new URLSearchParams(q || '').get('k');
   const map = { '/api/version': { action: 'version' }, '/api/photos': { action: 'photos' }, '/api/clock-key': { action: 'clockKey' }, '/api/roster': { action: 'roster' }, '/api/ping': { action: 'ping' },
-    '/api/state': m === 'POST' ? { action: 'save', base: b.base, changes: b.changes } : { action: 'state' },
+    '/api/state': m === 'POST' ? { action: 'save', base: b.base, changes: b.changes, patches: b.patches } : { action: 'state' },
     '/api/photo': m === 'PUT' ? { action: 'photoPut', k: b.k, v: b.v } : { action: 'photo', k },
     '/api/clock': { action: 'clock', ...b } };
-  return map[p] || { action: p.replace('/api/', '') };
+  return map[p] || { action: p.replace('/api/', ''), ...b };
 }
 async function sheetCall(req) {
   let txt;
+  if (!req.token && SYNC.token) req.token = SYNC.token;
   if (inGas()) txt = await new Promise((ok, bad) => google.script.run.withSuccessHandler(ok).withFailureHandler(bad).api(req));
-  else { const r = await fetch(SYNC.url, { method: 'POST', body: JSON.stringify(req), redirect: 'follow' }); txt = await r.text(); }
+  else { const r = await fetch(SYNC.url || syncCfg()?.url, { method: 'POST', body: JSON.stringify(req), redirect: 'follow' }); txt = await r.text(); }
   let j; try { j = typeof txt === 'string' ? JSON.parse(txt) : txt; } catch (e) { const er = new Error('The address is not the warehouse Google Sheet web app.'); er.status = 404; throw er; }
-  if (!j.ok) { const e = new Error(j.error || 'Server error'); e.status = j.status; e.body = j; throw e; } return j;
+  if (!j.ok) { const e = new Error(j.error || 'Server error'); e.status = j.status; e.body = j; if (j.signin && req.action !== 'login') signedOutByServer(); throw e; } return j;
 }
 async function api(path, opt = {}) {
   if (sheetMode()) return sheetCall({ ...sheetReq(path, opt), key: SYNC.key, user: currentUser?.username || '' });
   const r = await fetch((SYNC.url || '') + path, { ...opt, headers: { 'Content-Type': 'application/json', 'X-Key': SYNC.key, 'X-User': currentUser?.username || '', ...(opt.headers || {}) }, body: opt.body ? JSON.stringify(opt.body) : undefined });
   const j = await r.json().catch(() => ({})); if (!r.ok) { const e = new Error(j.error || r.statusText); e.status = r.status; e.body = j; throw e; } return j;
 }
-// Inside Apps Script, a link ending in ?key=OFFICEKEY connects by itself. This matters when the browser
-// blocks storage for the web link, because then the key cannot be remembered between visits.
+// the server ended this session (signed out elsewhere, password reset, account switched off)
+function signedOutByServer() { if (!currentUser) return; dropToken(); SYNC.on = false; clearInterval(SYNC.poll); currentUser = null; showLogin('Please sign in again.'); }
+// Inside Apps Script, a link ending in ?key=OFFICEKEY fills in the office key on the first-time setup screen.
 function gasParams() {
   if (!inGas() || !google.script.url) return Promise.resolve();
   return new Promise(ok => { const t = setTimeout(ok, 4000); google.script.url.getLocation(loc => { clearTimeout(t); const k = loc?.parameter?.key;
-    if (k && !syncCfg()) localStorage.setItem('wms-sync', JSON.stringify({ url: '', key: k })); ok(); }); });
+    if (k) SYNC.key = k; ok(); }); });
 }
 // the link that opens only the time clock on employees' phones
 async function syncClockLink() { const r = await api('/api/clock-key'); return r.url ? `${r.url}?k=${encodeURIComponent(r.key)}` : `${SYNC.url || location.origin}/?clock=${encodeURIComponent(r.key)}`; }
-const recKey = x => x && typeof x === 'object' ? (x.no ?? (x.emp && x.date ? x.emp + '|' + x.date : undefined) ?? x.code ?? x.username ?? x.plate ?? (x.date && x.name ? x.date + '|' + x.name : undefined)) : undefined;
+// the key of a record in a list; the Google Sheet script (recKey_ in Code.gs) uses exactly the same rules
+function recKey(x) {
+  if (!x || typeof x !== 'object') return undefined;
+  if (x.no != null) return String(x.no); if (x.id != null) return 'id:' + x.id; if (x.emp && x.date) return x.emp + '|' + x.date;
+  if (x.code != null) return String(x.code); if (x.username != null) return String(x.username); if (x.plate != null) return String(x.plate);
+  if (x.date && x.name) return x.date + '|' + x.name; if (x.at && x.action) return [x.at, x.user, x.action, x.detail].join('|');
+  return undefined;
+}
+// replace changed records where they are, add new ones at the end, then drop deleted ones (same as applyPatch_ in Code.gs)
+function applyPatch(arr, up = [], rm = []) {
+  const out = arr.slice(), idx = new Map(out.map((x, i) => [recKey(x), i]));
+  up.forEach(r => { const k = recKey(r); if (k !== undefined && idx.has(k)) out[idx.get(k)] = r; else { idx.set(k, out.length); out.push(r); } });
+  if (!rm.length) return out; const gone = new Set(rm.map(String)); return out.filter(x => !gone.has(recKey(x)));
+}
+// only the records that changed in one list since the last sync, or null when the whole list must be sent
+function diffList(k) {
+  if (SYNC.base[k] === undefined) return null;
+  const b = JSON.parse(SYNC.base[k]), m = db[k]; if (!Array.isArray(b) || !Array.isArray(m)) return null;
+  const keyed = a => { const s = new Set(); for (const x of a) { const kk = recKey(x); if (kk === undefined || s.has(kk)) return false; s.add(kk); } return true; };
+  if (!keyed(b) || !keyed(m)) return null;
+  const bm = new Map(b.map(x => [recKey(x), JSON.stringify(x)])), mk = new Set(m.map(recKey));
+  const up = m.filter(x => bm.get(recKey(x)) !== JSON.stringify(x)), rm = b.map(recKey).filter(kk => !mk.has(kk));
+  if (up.length > Math.max(40, m.length / 2) || rm.length > 40) return null;
+  return JSON.stringify(applyPatch(b, up, rm)) === JSON.stringify(m) ? { up, rm } : null; // the order changed: send the whole list
+}
 // three-way merge: base = what we last had from the server, mine = this device, theirs = the server now
 function merge3(base, mine, theirs, name) {
   const S = v => JSON.stringify(v);
@@ -2804,26 +2850,50 @@ function applyRemote(remote) {
 }
 async function pull(force) {
   const v = await api('/api/version'); if (!force && v.version === SYNC.version) return false;
-  const s = await api('/api/state'); if (!s.data) return false;
-  const pending = changedKeys().length; applyRemote(s.data); SYNC.version = s.version;
+  let remote = null, ver = v.version;
+  // download only what changed since our version; every 20th check, or when unsure, the whole data set
+  if (sheetMode() && !SYNC.forceFull && SYNC.version && SYNC.polls % 20 !== 19) {
+    try { const r = await sheetCall({ action: 'since', from: SYNC.version, key: SYNC.key });
+      if (r.steps) { remote = {}; for (const k of Object.keys(SYNC.base)) remote[k] = JSON.parse(SYNC.base[k]);
+        r.steps.forEach(st => { Object.entries(st.c || {}).forEach(([k, val]) => { remote[k] = val; }); Object.entries(st.p || {}).forEach(([k, pt]) => { remote[k] = applyPatch(Array.isArray(remote[k]) ? remote[k] : [], pt.up, pt.rm); }); });
+        ver = r.version; } } catch (e) { if (e.status === 401) throw e; remote = null; }
+  }
+  if (!remote) { const s = await api('/api/state'); if (!s.data) return false; remote = s.data; ver = s.version; SYNC.forceFull = false; }
+  const pending = changedKeys().length; applyRemote(remote); SYNC.version = ver;
   // with unsent changes, the server copy becomes the base so the merged changes are sent next
-  if (!pending) snapBase(); else { SYNC.base = {}; for (const k of Object.keys(s.data)) SYNC.base[k] = JSON.stringify(s.data[k]); }
-  SYNC.last = new Date(); return true;
+  if (!pending) snapBase(); else { SYNC.base = {}; for (const k of Object.keys(remote)) SYNC.base[k] = JSON.stringify(remote[k]); }
+  SYNC.last = new Date(); keepBase(); return true;
 }
-const changedKeys = () => Object.keys(db).filter(k => JSON.stringify(db[k]) !== SYNC.base[k]);
+const changedKeys = () => db ? Object.keys(db).filter(k => JSON.stringify(db[k]) !== SYNC.base[k]) : [];
 async function push() {
   if (!SYNC.on || SYNC.pushing) { SYNC.dirty = true; return; }
+  if (sheetMode() && currentUser?.role === 'Owner') { snapBase(); return; } // the Owner role only looks
   SYNC.pushing = true; SYNC.dirty = false;
   try {
     for (let tries = 0; tries < 4; tries++) {
       const keys = changedKeys(); if (!keys.length) break;
-      const changes = {}; keys.forEach(k => changes[k] = db[k]);
-      try { const r = await api('/api/state', { method: 'POST', body: { base: SYNC.version, changes } }); SYNC.version = r.version; keys.forEach(k => SYNC.base[k] = JSON.stringify(changes[k])); SYNC.err = ''; SYNC.last = new Date(); break; }
+      const changes = {}, patches = {};
+      keys.forEach(k => { const d = sheetMode() ? diffList(k) : null; if (d) patches[k] = d; else changes[k] = db[k]; });
+      const sent = {}; keys.forEach(k => sent[k] = JSON.stringify(db[k]));
+      try { const r = await api('/api/state', { method: 'POST', body: { base: SYNC.version, changes, patches } }); SYNC.version = r.version; keys.forEach(k => SYNC.base[k] = sent[k]);
+        if (r.dropped?.length) SYNC.forceFull = true; SYNC.err = ''; SYNC.offline = false; SYNC.last = new Date(); keepBase(); break; }
       catch (e) { if (e.status !== 409) throw e; await pull(true); if (!$('.modal')) render(); }
     }
-  } catch (e) { SYNC.err = e.status === 401 ? 'The office key is wrong.' : 'Cannot reach the ' + (sheetMode() ? 'Google Sheet' : 'server') + '. Changes are kept on this device and sent when it is back.'; }
+  } catch (e) { if (e.status === 401 && sheetMode()) { SYNC.err = 'Please sign in again.'; }
+    else if (e.status === 403) { SYNC.err = e.message; snapBase(); toast(e.message); }
+    else { SYNC.offline = !e.status; SYNC.err = e.status === 401 ? 'The office key is wrong.' : 'Cannot reach the ' + (sheetMode() ? 'Google Sheet' : 'server') + '. Your changes are kept on this device and sent when the internet is back.'; } }
   finally { SYNC.pushing = false; syncBadge(); if (SYNC.dirty) schedulePush(); }
 }
+// The last synced copy is kept on this device (when the browser allows it), so changes made while the
+// internet was down are not lost when the app is closed: they are merged and sent at the next start.
+let kvDB = null;
+function kvOpen() { return kvDB ? Promise.resolve(kvDB) : new Promise(res => { try { const r = indexedDB.open('wms-sync', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(kvDB = r.result); r.onerror = () => res(null); } catch (e) { res(null); } }); }
+const kv = (mode, fn) => kvOpen().then(d => d && new Promise((res, rej) => { const tx = d.transaction('kv', mode), r = fn(tx.objectStore('kv')); tx.oncomplete = () => res(r && r.result); tx.onerror = () => rej(tx.error); })).catch(() => null);
+let kbT; function keepBase() { if (!STORE_OK) return; clearTimeout(kbT); kbT = setTimeout(() => kv('readwrite', s => s.put({ url: SYNC.url, version: SYNC.version, base: SYNC.base, at: Date.now() }, 'base')), 1500); }
+const loadBase = () => STORE_OK ? kv('readonly', s => s.get('base')) : Promise.resolve(null);
+const forgetBase = () => kv('readwrite', s => s.delete('base'));
+window.addEventListener('online', () => { if (SYNC.on) { SYNC.offline = false; push(); } });
+window.addEventListener('beforeunload', e => { if (SYNC.on && changedKeys().length && !STORE_OK) { e.preventDefault(); e.returnValue = 'Some changes are not saved to the Google Sheet yet.'; } });
 function schedulePush() { if (!SYNC.on) return; clearTimeout(SYNC.timer); SYNC.timer = setTimeout(push, 700); }
 async function syncPhoto(k, v) { if (!SYNC.on) return; try { await api('/api/photo', { method: 'PUT', body: { k, v: v || '' } }); } catch (e) { } }
 async function pullPhotos() {
@@ -2832,35 +2902,79 @@ async function pullPhotos() {
     const local = Object.keys(photos).filter(k => !keys.includes(k)); for (const k of local) await syncPhoto(k, photos[k]);
     if (n && currentUser && !$('.modal')) render(); } catch (e) { }
 }
-function syncBadge() { const el = $('#syncdot'); if (!el) return; el.className = 'syncdot ' + (!SYNC.on ? '' : SYNC.err ? 'bad' : changedKeys().length ? 'busy' : 'ok'); el.title = !SYNC.on ? '' : SYNC.err || (changedKeys().length ? 'Sending changes…' : `Up to date${SYNC.last ? ' · ' + SYNC.last.toLocaleTimeString('en-PH') : ''}`); }
-async function syncStart() {
-  const c = syncCfg(); if (!c || !c.key) return false;
-  Object.assign(SYNC, { url: c.url || '', key: c.key });
-  try {
-    const s = await api('/api/state'); SYNC.on = true;
-    if (s.data && s.data.items) { const me = currentUser?.username; db = s.data; restock(); migrate(); ensureUsers(); currentUser = me ? db.users.find(u => u.username === me && u.active) || null : null;
-      try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { } SYNC.version = s.version; snapBase(); }
-    else { SYNC.version = s.version; SYNC.base = {}; await push(); }
-    SYNC.last = new Date(); clearInterval(SYNC.poll);
-    SYNC.poll = setInterval(async () => { if (SYNC.pushing) return; if (changedKeys().length) { push(); return; } try { if (await pull()) { SYNC.err = ''; if (currentUser && !$('.modal') && !document.activeElement?.matches('input,textarea,select')) render(); } } catch (e) { SYNC.err = 'Cannot reach the server.'; } syncBadge(); }, sheetMode() ? 15000 : 8000);
-    pullPhotos(); return true;
-  } catch (e) { SYNC.on = false; SYNC.err = e.status === 401 || e.status === 403 ? 'The office key is wrong.' : e.status && e.status !== 503 ? e.message : 'Cannot reach the ' + (sheetMode() ? 'Google Sheet' : 'server') + '.'; return false; }
+function syncBadge() { netBar(); const el = $('#syncdot'); if (!el) return; el.className = 'syncdot ' + (!SYNC.on ? '' : SYNC.err ? 'bad' : changedKeys().length ? 'busy' : 'ok'); el.title = !SYNC.on ? '' : SYNC.err || (changedKeys().length ? 'Sending changes…' : `Up to date${SYNC.last ? ' · ' + SYNC.last.toLocaleTimeString('en-PH') : ''}`); }
+// a bar across the top while changes wait for the internet
+function netBar() {
+  let b = $('#netbar'); const n = SYNC.on || SYNC.offline ? changedKeys().length : 0, show = (SYNC.offline || (SYNC.err && SYNC.on)) && currentUser;
+  if (!show) { b?.remove(); return; }
+  if (!b) { b = document.createElement('div'); b.id = 'netbar'; b.setAttribute('role', 'status'); document.body.append(b); }
+  b.textContent = SYNC.err && !SYNC.offline ? SYNC.err : `No connection to the ${sheetMode() ? 'Google Sheet' : 'server'}. ${n ? 'Your changes are kept on this device and will be sent when the internet is back.' : 'You can keep working; changes are sent when the internet is back.'}${!STORE_OK && n ? ' Do not close or reload this page until then.' : ''}`;
 }
+async function syncStart() {
+  const c = syncCfg(), sa = serverAuth();
+  if (!sa && (!c || !c.key)) return false;
+  Object.assign(SYNC, { url: c?.url || '', key: sa ? SYNC.key : c.key });
+  if (sa) { SYNC.token ||= savedToken(); SYNC.me ||= savedMe(); if (!SYNC.token) return false; }
+  const kept = sa ? await loadBase() : null, mine = kept && kept.url === SYNC.url && db?.items && Object.keys(kept.base || {}).length;
+  try {
+    const s = await api('/api/state'); SYNC.on = true; SYNC.offline = false; SYNC.err = '';
+    const me = sa ? SYNC.me : currentUser?.username;
+    if (s.data && s.data.items) {
+      if (mine && Object.keys(db).some(k => JSON.stringify(db[k]) !== kept.base[k])) {
+        // this device has changes that never reached the sheet: merge them with the sheet and send them
+        SYNC.base = kept.base; applyRemote(s.data); SYNC.base = {}; for (const k of Object.keys(s.data)) SYNC.base[k] = JSON.stringify(s.data[k]);
+        SYNC.version = s.version; toast('Sending the changes made on this device while it was offline.');
+      } else { db = s.data; restock(); migrate(); if (!sa) ensureUsers(); SYNC.version = s.version; snapBase(); }
+      currentUser = me ? db.users.find(u => u.username === me && u.active) || null : null;
+      try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { }
+    }
+    else { SYNC.version = s.version; SYNC.base = {}; await push(); }
+    SYNC.last = new Date(); keepBase(); startPolling(); pullPhotos(); if (changedKeys().length) schedulePush(); return true;
+  } catch (e) {
+    if (sa && !e.status && mine && SYNC.me) { // no internet: keep working on this device's copy
+      SYNC.on = true; SYNC.offline = true; SYNC.base = kept.base; SYNC.version = kept.version;
+      currentUser = db.users.find(u => u.username === SYNC.me && u.active) || null; startPolling(); return !!currentUser; }
+    SYNC.on = false; if (e.status === 401 && sa) dropToken();
+    SYNC.err = e.status === 401 || e.status === 403 ? (sa ? 'Please sign in again.' : 'The office key is wrong.') : e.status && e.status !== 503 ? e.message : 'Cannot reach the ' + (sheetMode() ? 'Google Sheet' : 'server') + '.'; return false; }
+}
+function startPolling() {
+  clearInterval(SYNC.poll);
+  SYNC.poll = setInterval(async () => { if (SYNC.pushing) return; SYNC.polls++;
+    if (changedKeys().length) { push(); return; }
+    try { if (await pull()) { SYNC.err = ''; if (currentUser && !$('.modal') && !document.activeElement?.matches('input,textarea,select')) render(); } SYNC.offline = false; SYNC.err = ''; }
+    catch (e) { SYNC.offline = !e.status; SYNC.err = e.status ? e.message : 'Cannot reach the ' + (sheetMode() ? 'Google Sheet' : 'server') + '.'; } syncBadge(); }, sheetMode() ? 15000 : 8000);
+}
+const savedMe = () => { try { return sessionStorage.getItem('wms-me') || localStorage.getItem('wms-me') || ''; } catch (e) { return ''; } };
+// sign in on the Google Sheet (the password is checked there)
+async function serverLogin(username, password, remember) {
+  const r = await sheetCall({ action: 'login', username, password, remember: !!remember, key: SYNC.key });
+  keepToken(r.token, remember); SYNC.me = r.user.username;
+  try { sessionStorage.setItem('wms-me', r.user.username); if (remember) localStorage.setItem('wms-me', r.user.username); else localStorage.removeItem('wms-me'); } catch (e) { }
+  if (!(await syncStart())) throw new Error(SYNC.err || 'Could not load the data.');
+  if (!currentUser) throw new Error('This account cannot sign in.');
+  return r;
+}
+async function serverLogout() { const t = SYNC.token; dropToken(); try { localStorage.removeItem('wms-me'); sessionStorage.removeItem('wms-me'); } catch (e) { } SYNC.me = ''; SYNC.on = false; clearInterval(SYNC.poll); if (t) sheetCall({ action: 'logout', token: t }).catch(() => { }); }
 function syncCard() {
-  const c = syncCfg();
+  const c = syncCfg(), sa = serverAuth();
   return `<div class="card"><h3>Shared online version</h3>
-  ${SYNC.on ? `<p class="small" style="margin-top:0"><span class="syncdot ok" style="position:static;display:inline-block"></span> Connected to <b>${sheetMode() ? 'your Google Sheet' : esc(SYNC.url || location.host)}</b>. Every device that connects sees the same data. Version ${SYNC.version}${SYNC.last ? ', last synced ' + SYNC.last.toLocaleTimeString('en-PH') : ''}.</p>
-    <div class="toolbar"><button class="btn" data-act="sync-clock">Time clock link for phones</button><button class="btn ghost" data-act="sync-off">Disconnect this device</button></div>`
-  : `<p class="small muted" style="margin-top:0">${c ? `<span class="down">${esc(SYNC.err || 'Not connected.')}</span> ` : ''}${!STORE_OK ? '<b>This browser does not let the web link keep data between visits.</b> Open the link with <code>?key=</code> and your office key added at the end, so it connects by itself every time. ' : 'This device keeps its own data. '}${inGas() ? 'Enter the office key from the <b>Start here</b> tab of your Google Sheet to share the same records with every device.' : 'Once your warehouse Google Sheet is set up, connect each computer here so everyone shares the same records. The steps are in sheet/SETUP.md.'}</p>
-    <form id="syncf" class="form">${inGas() ? '<input type="hidden" name="url" value="">' : `<label class="f"><span>Google Sheet web app address</span><input name="url" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(c?.url || '')}"></label>`}<label class="f"><span>Office key</span><input name="key" type="password" autocomplete="off" value="${esc(c?.key || '')}"></label>
+  ${SYNC.on ? `<p class="small" style="margin-top:0"><span class="syncdot ${SYNC.offline ? 'bad' : 'ok'}" style="position:static;display:inline-block"></span> ${SYNC.offline ? 'Offline. Working on this device\'s copy of' : 'Connected to'} <b>${sheetMode() ? 'your Google Sheet' : esc(SYNC.url || location.host)}</b>. Every device that connects sees the same data. Version ${SYNC.version}${SYNC.last ? ', last synced ' + SYNC.last.toLocaleTimeString('en-PH') : ''}.</p>
+    ${sa ? '<p class="small muted">Everyone signs in with their own username and password, checked by Google. Passwords are never sent to this device\'s copy of the data.</p>' : ''}
+    <div class="toolbar"><button class="btn" data-act="sync-clock">Time clock link for phones</button>${inGas() ? '' : '<button class="btn ghost" data-act="sync-off">Disconnect this device</button>'}</div>`
+  : `<p class="small muted" style="margin-top:0">${c ? `<span class="down">${esc(SYNC.err || 'Not connected.')}</span> ` : ''}This device keeps its own data. Once your warehouse Google Sheet is set up (see sheet/SETUP.md), paste its web app address here so everyone shares the same records.</p>
+    <form id="syncf" class="form"><label class="f wide"><span>Google Sheet web app address</span><input name="url" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(c?.url || '')}"></label>
+    <label class="f wide"><span>Office key (only for the older Node server)</span><input name="key" type="password" autocomplete="off" value="${esc(c?.key || '')}"></label>
     <div class="wide"><button class="btn pri">Connect</button></div></form>
-    <p class="small muted">On the first connection to an empty sheet, this device's data is uploaded. On a sheet that already has data, this device switches to the sheet's data, so save a backup file first.</p>`}</div>`;
+    <p class="small muted">With a Google Sheet, you then sign in with an account saved in the sheet. A new, empty sheet asks for its first-time setup, where you can upload this device's data. Save a backup file first.</p>`}</div>`;
 }
 document.addEventListener('submit', async e => { if (e.target.id !== 'syncf') return; e.preventDefault(); const f = e.target, url = f.url.value.trim().replace(/\/+$/, ''), key = f.key.value.trim();
   const sameOrigin = !inGas() && location.protocol.startsWith('http') && url === location.origin;
-  if (!inGas() && !url) { toast('Paste the web app address from Apps Script first.'); return; }
+  if (!url) { toast('Paste the web app address from Apps Script first.'); return; }
   localStorage.setItem('wms-sync', JSON.stringify({ url: sameOrigin ? '' : url, key })); toast('Connecting…');
-  if (await syncStart()) { audit('Connected to server', url); commit(sheetMode() ? 'Connected. This device now shares data through your Google Sheet.' : 'Connected. This device now shares data with the server.'); } else { render(); toast(SYNC.err); } });
+  if (serverAuth()) { SYNC.url = url; try { const p = await sheetCall({ action: 'ping' }); audit('Connected to Google Sheet', url); save(); const me = currentUser; currentUser = null; dropToken();
+      if (p.ready) showLogin('Connected. Sign in with your account on the Google Sheet.'); else firstRun(p, me); }
+    catch (er) { localStorage.removeItem('wms-sync'); render(); toast(er.status ? er.message : 'Cannot reach that address. Check it and the internet.'); } return; }
+  if (await syncStart()) { audit('Connected to server', url); commit('Connected. This device now shares data with the server.'); } else { render(); toast(SYNC.err); } });
 // a phone opened with ?clock=KEY becomes a time clock for employees
 async function phoneClock() {
   const q = new URLSearchParams(location.search), k = q.get('clock'); if (k) { localStorage.setItem('wms-clock', JSON.stringify({ url: '', key: k })); history.replaceState(null, '', location.pathname + '#clock'); }
@@ -2890,8 +3004,9 @@ async function phoneClock() {
   draw(); return true;
 }
 // ===== Log-in, users and roles =====
-// Access control for this app inside one browser. Passwords are stored salted and hashed (SHA-256, 2,000 rounds),
-// but there is no server, so this is not server-grade security.
+// On its own, the app checks passwords in this browser (salted and hashed, SHA-256, 2,000 rounds).
+// Connected to the Google Sheet, passwords are checked by the sheet's script instead, and the hashes never
+// reach the browser. Demo passwords must be changed at the first sign-in either way.
 function sha256(ascii) {
   const rr = (v, a) => (v >>> a) | (v << (32 - a)); const mp = Math.pow, maxWord = mp(2, 32); let result = '', i, j;
   const words = [], bitLen = ascii.length * 8; let hash = sha256.h = sha256.h || []; const k = sha256.k = sha256.k || []; let pl = k.length; const isC = {};
@@ -2912,8 +3027,11 @@ const utf8 = s => unescape(encodeURIComponent(s));
 function hashPw(pw, salt) { let h = utf8(salt + ':' + pw); for (let n = 0; n < 2000; n++) h = sha256(h + salt); return h; }
 const newSalt = () => Array.from({ length: 16 }, () => Math.floor(Math.random() * 36).toString(36)).join('');
 function makeUser(username, name, role, pw, demo) { const salt = newSalt(); return { username, name, role, salt, hash: hashPw(pw, salt), active: true, demo: !!demo }; }
+const mustChangePw = u => !!(u && (u.demo || u.mustChange));
+const weakPw = (pw, u) => /^(admin|warehouse|sales|accounting|owner)123$/i.test(pw) || pw.toLowerCase() === String(u?.username || '').toLowerCase() || pw.toLowerCase() === String(u?.username || '').toLowerCase() + '123';
 function ensureUsers() {
   if (db.users && db.users.length) return;
+  if (typeof serverAuth === 'function' && serverAuth()) return; // the sheet keeps the accounts
   db.users = [makeUser('admin', 'Administrator', 'Admin', 'admin123', 1), makeUser('warehouse', 'Liza Aquino', 'Warehouse', 'warehouse123', 1),
     makeUser('sales', 'Grace Mendoza', 'Sales', 'sales123', 1), makeUser('accounting', 'Carmela Lopez', 'Accounting', 'accounting123', 1), makeUser('owner', 'Business Owner', 'Owner', 'owner123', 1)];
   save();
@@ -2934,7 +3052,7 @@ const ACT_ROLES = {
   'att-new': 'Accounting', 'att-edit': 'Accounting', 'pin-set': 'Accounting Warehouse', kiosk: 'Accounting Warehouse', 'pay-post': 'Accounting', 'pay-csv': 'Accounting', payslip: 'Accounting', 'gl-csv': 'Accounting',
   'credit-ok': 'Accounting', pick: 'Warehouse Sales', 'ib-new': 'Accounting', 'po-close': 'Accounting', 'sr-new': 'Warehouse Accounting', 'cnt-new': 'Warehouse', 'cnt-post': 'Warehouse', 'cnt-cam': 'Warehouse', 'aud-csv': '', 'book-csv': 'Accounting',
   'imp-x': '', 'sync-off': '', 'sync-clock': '', 'bk-dl': 'Accounting', 'bk-file': '', 'bk-snap': '', '13m-post': 'Accounting', 'rem-csv': 'Accounting', 'hol-new': 'Accounting', 'hol-del': 'Accounting',
-  'm-new': '', 'm-edit': '', export: '', import: '', reset: '', blank: '', 'user-new': '', 'user-edit': ''
+  'm-new': '', 'm-edit': '', export: '', import: '', reset: '', fresh: '', 'gs-hide': '', 'gs-show': '', 'gs-bk': '', 'gs-rep': '', 'rates-edit': 'Accounting', 'hol-next': 'Accounting', 'user-new': '', 'user-edit': ''
 };
 let currentUser = null;
 const can = page => !!currentUser && (ROLES[currentUser.role].pages === '*' || ROLES[currentUser.role].pages.includes(page));
@@ -2951,41 +3069,68 @@ function showLogin(msg) {
   $('#login').innerHTML = `<div class="loginwrap"><div class="loginart" aria-hidden="true"><span></span><span></span><span></span></div>
   <form class="logincard" id="lf" autocomplete="on">
     <div class="lbrand"><svg width="44" height="44" viewBox="0 0 30 30"><path d="M3 12 15 5l12 7v14H3z" fill="#ff2d45"/><rect x="8" y="15" width="6" height="5" fill="#fff"/><rect x="16" y="15" width="6" height="5" fill="#fff"/><rect x="12" y="21" width="6" height="5" fill="#fff"/></svg>
-    <div><h1>Warehouse</h1><p class="muted" style="margin:2px 0 0">${esc(db.settings.company)}</p></div></div>
-    <h2 style="margin:26px 0 4px">Sign in</h2><p class="muted small" style="margin:0 0 18px">Use the account your administrator gave you.</p>
+    <div><h1>Warehouse</h1><p class="muted" style="margin:2px 0 0">${esc(db?.settings?.company || SYNC.company || '')}</p></div></div>
+    <h2 style="margin:26px 0 4px">Sign in</h2><p class="muted small" style="margin:0 0 18px">Use the account your administrator gave you.${serverAuth() ? ' Your password is checked by your Google Sheet.' : ''}</p>
     <label class="f"><span>Username</span><input name="u" id="lu" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
     <label class="f" style="margin-top:12px"><span>Password</span><span class="pwrap"><input name="p" id="lp" type="password" autocomplete="current-password" required><button type="button" class="btn ghost sm" id="lshow" aria-label="Show password">Show</button></span></label>
     <label class="ck" style="margin-top:6px"><input type="checkbox" name="rem"> Keep me signed in on this device</label>
     <p class="lerr" id="lerr" role="alert">${esc(msg || '')}</p>
     <button class="btn pri lbtn">Sign in</button>
-    <button type="button" class="btn lbtn kbtn" id="lkiosk">${'<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M12 7v5l3 2" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>'}Employee time clock</button>
+    ${serverAuth() && !SYNC.on ? '' : `<button type="button" class="btn lbtn kbtn" id="lkiosk">${'<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M12 7v5l3 2" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>'}Employee time clock</button>`}
   </form></div>`;
-  $('#lkiosk').onclick = () => showKiosk();
+  if ($('#lkiosk')) $('#lkiosk').onclick = () => showKiosk();
   $('#lshow').onclick = () => { const p = $('#lp'); p.type = p.type === 'password' ? 'text' : 'password'; $('#lshow').textContent = p.type === 'password' ? 'Show' : 'Hide'; };
-  $('#lf').onsubmit = e => { e.preventDefault(); const f = e.target, err = $('#lerr');
+  $('#lf').onsubmit = async e => { e.preventDefault(); const f = e.target, err = $('#lerr');
     if (Date.now() < lockUntil) { err.textContent = `Too many tries. Wait ${Math.ceil((lockUntil - Date.now()) / 1000)} seconds.`; return; }
+    const shake = () => { const c = $('.logincard'); c.classList.remove('shake'); void c.offsetWidth; c.classList.add('shake'); f.p.value = ''; f.p.focus(); };
+    if (serverAuth()) { // checked by the Google Sheet
+      const btn = $('.lbtn', f); btn.disabled = true; err.textContent = ''; btn.textContent = 'Signing in…';
+      try { const pw = f.p.value, r = await serverLogin(f.u.value.trim(), pw, f.rem.checked); startSession(currentUser, f.rem.checked, { pw, mustChange: r.mustChange }); }
+      catch (er) { btn.disabled = false; btn.textContent = 'Sign in'; err.textContent = er.status ? er.message : 'Cannot reach the Google Sheet. Check the internet and try again.'; if (er.status === 403) shake(); if (er.body?.setup) firstRun({}); }
+      return; }
     const u = db.users.find(x => x.username.toLowerCase() === f.u.value.trim().toLowerCase() && x.active);
     if (!u || hashPw(f.p.value, u.salt) !== u.hash) { fails++; audit('Failed sign-in', f.u.value.trim().slice(0, 40)); save(); if (fails >= 5) { lockUntil = Date.now() + 30000; fails = 0; }
-      err.textContent = 'Wrong username or password.'; const c = $('.logincard'); c.classList.remove('shake'); void c.offsetWidth; c.classList.add('shake'); f.p.value = ''; f.p.focus(); return; }
-    fails = 0; startSession(u, f.rem.checked); };
+      err.textContent = 'Wrong username or password.'; shake(); return; }
+    fails = 0; startSession(u, f.rem.checked, { pw: f.p.value }); };
   setTimeout(() => $('#lu')?.focus(), 50);
 }
-function startSession(u, remember) {
-  currentUser = u; u.last = new Date().toISOString(); audit('Signed in', u.role); save();
+function startSession(u, remember, opt = {}) {
+  currentUser = u; audit('Signed in', u.role);
+  if (!serverAuth()) u.last = new Date().toISOString();
+  save();
   try { sessionStorage.setItem('wms-session', u.username); if (remember) localStorage.setItem('wms-remember', u.username); } catch (e) { }
   $('#login').innerHTML = ''; document.body.classList.remove('locked');
   if (!can((location.hash.slice(1) || 'dashboard').replace(/^item-.*/, 'catalog'))) location.hash = 'dashboard';
   render(); toast(`Welcome, ${u.name.split(' ')[0]}.`);
+  if (opt.mustChange || mustChangePw(u)) forcePw(u, opt.pw);
+}
+// Demo and temporary passwords must be replaced before anything else.
+function forcePw(u, current, why) {
+  modal({ title: 'Choose your own password', narrow: true, body: `<p style="margin-top:0">${esc(why || (u.demo ? 'You signed in with a demo password that is written in the instructions, so anyone could use it.' : 'Your password was set by someone else.'))} Choose a new one that only you know.</p>
+    <form id="fpw" class="form" style="grid-template-columns:1fr">${current != null ? `<input type="hidden" name="old" value="${esc(current)}">` : serverAuth() && SYNC.on ? '<label class="f"><span>Current password</span><input type="password" name="old" autocomplete="current-password" required></label>' : ''}
+    <label class="f"><span>New password (at least 8 characters)</span><input type="password" name="n1" autocomplete="new-password" minlength="8" required></label>
+    <label class="f"><span>Repeat new password</span><input type="password" name="n2" autocomplete="new-password" required></label><p class="lerr" id="fpwerr"></p></form>`,
+    foot: `<button class="btn ghost" id="fpwout">Sign out</button><button class="btn pri" form="fpw">Save password</button>`,
+    mount: m => { m.classList.add('must'); $('#fpwout', m).onclick = () => { closeModal(true); logout(); };
+      $('#fpw', m).onsubmit = async e => { e.preventDefault(); const f = e.target, er = $('#fpwerr', m), pw = f.n1.value;
+        if (pw.length < 8) { er.textContent = 'Use at least 8 characters.'; return; } if (pw !== f.n2.value) { er.textContent = 'The two passwords do not match.'; return; }
+        const old = current ?? f.old?.value;
+        if (weakPw(pw, u) || pw === old) { er.textContent = 'Choose a password that is harder to guess.'; return; }
+        if (serverAuth() && SYNC.on) { try { await sheetCall({ action: 'password', old, password: pw }); u.demo = false; u.mustChange = false; snapBase(); } catch (x) { er.textContent = x.message; return; } }
+        else { u.salt = newSalt(); u.hash = hashPw(pw, u.salt); u.demo = false; u.mustChange = false; }
+        audit('Changed own password', ''); closeModal(true); commit('Password saved. Use it from now on.'); }; } });
 }
 function logout() {
   if (currentUser) { audit('Signed out', ''); save(); }
   currentUser = null; try { sessionStorage.removeItem('wms-session'); localStorage.removeItem('wms-remember'); } catch (e) { }
+  if (serverAuth() && SYNC.token) { push().finally(serverLogout); }
   showLogin();
 }
 function resumeSession() {
+  if (serverAuth()) return false; // the sheet decides (see syncStart)
   let name = null; try { name = sessionStorage.getItem('wms-session') || localStorage.getItem('wms-remember'); } catch (e) { }
   const u = name && db.users.find(x => x.username === name && x.active);
-  if (u) { currentUser = u; document.body.classList.remove('locked'); return true; }
+  if (u) { currentUser = u; document.body.classList.remove('locked'); if (mustChangePw(u)) setTimeout(() => forcePw(u), 50); return true; }
   return false;
 }
 function userChip() {
@@ -3003,17 +3148,20 @@ function pwForm(username) {
   const self = !username || username === currentUser.username, u = db.users.find(x => x.username === (username || currentUser.username));
   modal({ title: self ? 'Change my password' : `Reset password for ${esc(u.name)}`, narrow: true, body: `<form id="pwf" class="form" style="grid-template-columns:1fr">
     ${self ? '<label class="f"><span>Current password</span><input type="password" name="old" autocomplete="current-password" required></label>' : ''}
-    <label class="f"><span>New password (at least 6 characters)</span><input type="password" name="n1" autocomplete="new-password" minlength="6" required></label>
+    <label class="f"><span>New password (at least 8 characters)</span><input type="password" name="n1" autocomplete="new-password" minlength="8" required></label>
     <label class="f"><span>Repeat new password</span><input type="password" name="n2" autocomplete="new-password" required></label></form>`,
     foot: `<button class="btn" data-act="close">Cancel</button><button class="btn pri" form="pwf">Save password</button>`,
-    mount: m => $('#pwf', m).onsubmit = e => { e.preventDefault(); const f = e.target;
+    mount: m => $('#pwf', m).onsubmit = async e => { e.preventDefault(); const f = e.target, pw = f.n1.value;
+      if (pw.length < 8) { toast('Use at least 8 characters.'); return; } if (pw !== f.n2.value) { toast('The new passwords do not match.'); return; }
+      if (weakPw(pw, u)) { toast('That password is too easy to guess.'); return; }
+      if (serverAuth()) { try { await sheetCall({ action: 'password', username: u.username, old: self ? f.old.value : undefined, password: pw }); } catch (x) { toast(x.status ? x.message : 'Cannot reach the Google Sheet.'); return; }
+        u.demo = false; u.mustChange = !self; audit(self ? 'Changed own password' : 'Reset password', u.username); closeModal(); await pull(true).catch(() => { }); commit(self ? 'Password changed.' : `Password reset. ${u.name} must choose a new one at the next sign-in.`); return; }
       if (self && hashPw(f.old.value, u.salt) !== u.hash) { toast('Current password is wrong.'); return; }
-      if (f.n1.value.length < 6) { toast('Use at least 6 characters.'); return; } if (f.n1.value !== f.n2.value) { toast('The new passwords do not match.'); return; }
-      u.salt = newSalt(); u.hash = hashPw(f.n1.value, u.salt); u.demo = false; closeModal(); commit('Password changed.'); } });
+      u.salt = newSalt(); u.hash = hashPw(pw, u.salt); u.demo = false; u.mustChange = !self; audit(self ? 'Changed own password' : 'Reset password', u.username); closeModal(); commit(self ? 'Password changed.' : `Password reset. ${u.name} must choose a new one at the next sign-in.`); } });
 }
 function usersCard() {
   return `<div class="card"><h3>Users and roles</h3><p class="small muted" style="margin-top:0">Who can sign in and what each role can open. Every document records who entered it.</p>
-  ${table([{ h: 'Name', v: u => `<b>${esc(u.name)}</b><div class="small muted">${esc(u.username)}</div>` }, { h: 'Role', v: u => esc(u.role) }, { h: 'Status', v: u => u.active ? (u.demo ? '<span class="tag t-warn">Demo password</span>' : tag('Active')) : tag('Inactive') },
+  ${table([{ h: 'Name', v: u => `<b>${esc(u.name)}</b><div class="small muted">${esc(u.username)}</div>` }, { h: 'Role', v: u => esc(u.role) }, { h: 'Status', v: u => u.active ? (u.demo ? '<span class="tag t-warn">Demo password</span>' : u.mustChange ? '<span class="tag t-warn">Must choose a password</span>' : tag('Active')) : tag('Inactive') },
     { h: 'Last sign-in', v: u => u.last ? new Date(u.last).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' }) : '—' }, { h: '', v: u => `<button class="btn sm" data-act="user-edit" data-u="${esc(u.username)}">Edit</button>` }], db.users)}
   <div class="toolbar" style="margin-top:10px"><button class="btn pri" data-act="user-new">Add user</button></div>
   <details style="margin-top:8px"><summary class="small muted" style="cursor:pointer">What each role can do</summary><table style="margin-top:6px"><tbody>${Object.entries(ROLES).map(([r, v]) => `<tr><td><b>${r}</b></td><td class="small">${v.desc}</td></tr>`).join('')}</tbody></table></details></div>`;
@@ -3024,7 +3172,7 @@ function userForm(username) {
     <label class="f"><span>Full name</span><input name="name" value="${esc(u?.name || '')}" required></label>
     <label class="f"><span>Username</span><input name="username" value="${esc(u?.username || '')}" ${u ? 'readonly' : 'required'} autocapitalize="none"></label>
     <label class="f"><span>Role</span><select name="role">${Object.keys(ROLES).map(r => `<option ${u?.role === r ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
-    ${u ? `<label class="ck"><input type="checkbox" name="active" ${u.active ? 'checked' : ''}> Can sign in</label>` : '<label class="f"><span>Password (6+ characters)</span><input type="password" name="pw" minlength="6" required autocomplete="new-password"></label>'}</form>`,
+    ${u ? `<label class="ck"><input type="checkbox" name="active" ${u.active ? 'checked' : ''}> Can sign in</label>` : '<label class="f"><span>First password (8+ characters; they choose their own at first sign-in)</span><input type="password" name="pw" minlength="8" required autocomplete="new-password"></label>'}</form>`,
     foot: `${u ? `<button class="btn" id="ureset">Reset password</button>` : ''}<button class="btn" data-act="close">Cancel</button><button class="btn pri" form="uf">Save</button>`,
     mount: m => { if (u) $('#ureset', m).onclick = () => pwForm(u.username);
       $('#uf', m).onsubmit = e => { e.preventDefault(); const f = e.target; const role = f.role.value;
@@ -3033,7 +3181,8 @@ function userForm(username) {
           Object.assign(u, { name: f.name.value.trim(), role, active: f.active.checked }); closeModal(); commit('User saved.'); if (u === currentUser && !can('setup')) location.hash = 'dashboard'; return; }
         const un = f.username.value.trim().toLowerCase(); if (!/^[a-z0-9._-]{3,}$/.test(un)) { toast('Username: 3+ letters, numbers, dot, dash.'); return; }
         if (db.users.some(x => x.username === un)) { toast('That username is taken.'); return; }
-        db.users.push(makeUser(un, f.name.value.trim(), role, f.pw.value)); closeModal(); commit('User added.'); }; } });
+        if (f.pw.value.length < 8) { toast('Use at least 8 characters.'); return; }
+        db.users.push({ ...makeUser(un, f.name.value.trim(), role, f.pw.value), mustChange: true }); audit('Added user', un); closeModal(); commit('User added. They choose their own password at the first sign-in.'); }; } });
 }
 // grey out actions the signed-in role cannot use
 function applyPerms(root = document) {
@@ -3042,6 +3191,173 @@ function applyPerms(root = document) {
   $$('.photo-in,#bulkphoto,#photo', root).forEach(i => { if (!canAct('photo')) { i.disabled = true; i.closest('label')?.classList.add('noperm'); } });
 }
 const permObs = new MutationObserver(() => applyPerms()); permObs.observe(document.documentElement, { childList: true, subtree: true });
+// ===== Going live: start fresh, first-time setup, getting started list, Google Sheet backups, payroll rates =====
+
+// ----- start fresh: remove the demo data and keep the settings -----
+// Lists that are kept: company settings, numbering is reset, chart of accounts, units, terms, currencies, holidays.
+const FRESH_KEEP = ['settings', 'seq', 'currencies', 'terms', 'units', 'accounts', 'warehouses', 'holidays', 'users'];
+function startFresh(o = {}) {
+  const me = currentUser?.username;
+  for (const k of Object.keys(db)) if (Array.isArray(db[k]) && !FRESH_KEEP.includes(k)) db[k] = [];
+  db.seq = {};
+  if (o.users !== false) db.users = db.users.filter(u => u.username === me || !u.demo);
+  if (o.oneWh !== false && db.warehouses.length) db.warehouses = [{ ...db.warehouses[0], name: 'Main warehouse', address: db.settings.address || '' }];
+  db.settings.defWh = db.warehouses[0]?.code;
+  for (const k of Object.keys(photos)) delete photos[k]; if (photoDB) idbDo('readwrite', s => s.clear()).catch(() => { });
+  db.settings.ownData = true; db.settings.freshOn = todayISO(); delete db.settings.seededOn;
+  db.audit = []; audit('Removed the demo data', 'Started fresh with own data');
+}
+function freshForm() {
+  const demoUsers = db.users.filter(u => u.demo && u.username !== currentUser.username).length;
+  modal({ title: 'Start fresh with your own data', body: `<p style="margin-top:0">This removes all the demo records: items and photos, customers, suppliers, employees, trucks, destinations, and every purchase order, delivery, invoice, payment, stock movement, attendance and payroll record. Document numbers start again from 1.</p>
+    <p>It keeps your company settings and BIR details, your account, the chart of accounts, units, payment terms, currencies and holidays.</p>
+    <form id="frf" class="form" style="grid-template-columns:1fr">
+    ${demoUsers ? `<label class="ck"><input type="checkbox" name="users" checked> Also remove the ${demoUsers} sample user account${demoUsers > 1 ? 's' : ''} (yours stays)</label>` : ''}
+    ${db.warehouses.length > 1 ? `<label class="ck"><input type="checkbox" name="oneWh" checked> Keep only one warehouse (you can add more in Warehouses)</label>` : ''}
+    <label class="f"><span>Type <b>START FRESH</b> to confirm</span><input name="ok" autocomplete="off" autocapitalize="characters"></label></form>
+    <p class="small muted">Not sure? Save a backup file first. It can bring everything back.</p>`,
+    foot: `<button class="btn" data-act="close">Cancel</button><button class="btn" data-act="bk-dl">Save backup file first</button><button class="btn pri" form="frf">Remove demo data</button>`,
+    mount: m => $('#frf', m).onsubmit = e => { e.preventDefault(); const f = e.target;
+      if (f.ok.value.trim().toUpperCase() !== 'START FRESH') { toast('Type START FRESH in the box to confirm.'); return; }
+      startFresh({ users: f.users ? f.users.checked : false, oneWh: f.oneWh ? f.oneWh.checked : false }); closeModal(); commit('Demo data removed. Next: import or add your items.'); location.hash = 'dashboard'; } });
+}
+
+// ----- a plain screen while connecting -----
+function waitScreen(msg, bad) {
+  document.body.classList.add('locked');
+  $('#login').innerHTML = `<div class="loginwrap"><div class="loginart" aria-hidden="true"><span></span><span></span><span></span></div><div class="logincard"><div class="lbrand"><svg width="44" height="44" viewBox="0 0 30 30"><path d="M3 12 15 5l12 7v14H3z" fill="#ff2d45"/><rect x="8" y="15" width="6" height="5" fill="#fff"/><rect x="16" y="15" width="6" height="5" fill="#fff"/><rect x="12" y="21" width="6" height="5" fill="#fff"/></svg><div><h1>Warehouse</h1></div></div>
+    <p class="${bad ? 'lerr' : 'muted'}" style="margin-top:22px;font-size:16px">${esc(msg)}</p>${bad ? '<button class="btn pri lbtn" onclick="location.reload()">Try again</button>' : ''}</div></div>`;
+}
+// With the Google Sheet: resume a saved session, otherwise sign in or do the first-time setup.
+async function serverBoot() {
+  if (await syncStart() && currentUser) {
+    $('#login').innerHTML = ''; document.body.classList.remove('locked'); render();
+    if (SYNC.offline) toast('No internet. Working on this device\'s copy; changes are sent when it is back.');
+    if (mustChangePw(currentUser)) forcePw(currentUser); return; }
+  let p; try { p = await sheetCall({ action: 'ping', key: SYNC.key }); } catch (e) { waitScreen('Cannot reach your Google Sheet. Check the internet connection, then try again.', true); return; }
+  SYNC.company = p.company;
+  if (!p.ready) firstRun(p); else showLogin();
+}
+
+// ----- first-time setup of an empty Google Sheet -----
+function firstRun(p = {}, me) {
+  document.body.classList.add('locked'); closeModal(true);
+  const local = db?.items?.length && db.settings?.ownData;
+  $('#login').innerHTML = `<div class="loginwrap"><div class="loginart" aria-hidden="true"><span></span><span></span><span></span></div>
+  <form class="logincard" id="frun" style="max-width:520px" autocomplete="off">
+    <div class="lbrand"><svg width="44" height="44" viewBox="0 0 30 30"><path d="M3 12 15 5l12 7v14H3z" fill="#ff2d45"/><rect x="8" y="15" width="6" height="5" fill="#fff"/><rect x="16" y="15" width="6" height="5" fill="#fff"/><rect x="12" y="21" width="6" height="5" fill="#fff"/></svg><div><h1>Set up your warehouse</h1><p class="muted" style="margin:2px 0 0">First time on this Google Sheet</p></div></div>
+    <p class="muted small" style="margin:18px 0 12px">This is done once. You become the first Admin. Everyone else gets an account from you later, in Settings.</p>
+    <label class="f"><span>Office key (on the "Start here" tab of the spreadsheet)</span><input name="key" value="${esc(SYNC.key || '')}" required spellcheck="false" autocapitalize="none"></label>
+    <label class="f" style="margin-top:10px"><span>Company name</span><input name="company" value="${esc(local ? db.settings.company : '')}" required></label>
+    <div class="form" style="margin-top:10px"><label class="f"><span>Your full name</span><input name="name" value="${esc(me?.name || '')}" required></label>
+    <label class="f"><span>Username</span><input name="username" value="${esc(me?.username || 'admin')}" required autocapitalize="none" spellcheck="false"></label>
+    <label class="f"><span>Password (8+ characters)</span><input type="password" name="p1" minlength="8" required autocomplete="new-password"></label>
+    <label class="f"><span>Repeat password</span><input type="password" name="p2" required autocomplete="new-password"></label></div>
+    <fieldset style="border:0;padding:0;margin:12px 0 0"><legend class="small muted" style="margin-bottom:6px">Start with</legend>
+      <label class="ck"><input type="radio" name="mode" value="empty" ${local ? '' : 'checked'}> An empty system for my own data (recommended)</label>
+      <label class="ck"><input type="radio" name="mode" value="demo"> Demo data, to practise first (remove it later with Start fresh)</label>
+      ${local ? '<label class="ck"><input type="radio" name="mode" value="device" checked> The data already on this device</label>' : ''}</fieldset>
+    <p class="lerr" id="frerr" role="alert"></p>
+    <button class="btn pri lbtn">Set up and sign in</button>
+  </form></div>`;
+  $('#frun').onsubmit = async e => { e.preventDefault(); const f = e.target, err = $('#frerr'), btn = $('.lbtn', f);
+    const un = f.username.value.trim().toLowerCase(), pw = f.p1.value;
+    if (!/^[a-z0-9._-]{3,}$/.test(un)) { err.textContent = 'Username: 3 or more letters or numbers.'; return; }
+    if (pw.length < 8) { err.textContent = 'Use at least 8 characters for the password.'; return; }
+    if (pw !== f.p2.value) { err.textContent = 'The two passwords do not match.'; return; }
+    if (weakPw(pw, { username: un })) { err.textContent = 'That password is too easy to guess.'; return; }
+    btn.disabled = true; btn.textContent = 'Setting up… this can take a minute'; err.textContent = '';
+    const mode = f.mode.value, admin = makeUser(un, f.name.value.trim(), 'Admin', pw);
+    let data;
+    if (mode === 'device') { data = JSON.parse(JSON.stringify(db)); data.users = [admin, ...(data.users || []).filter(u => !u.demo && u.username !== un)]; }
+    else { seed(); if (mode === 'empty') { currentUser = admin; db.users = [admin]; startFresh({ users: true, oneWh: true }); currentUser = null; } data = db; data.users = [admin]; }
+    data.settings.company = f.company.value.trim();
+    (data.audit ||= []).push({ id: 'setup' + Date.now().toString(36), at: new Date().toISOString(), user: un, action: 'First-time setup', detail: mode, page: 'setup' });
+    try {
+      SYNC.key = f.key.value.trim(); const v = await sheetCall({ action: 'ping', key: SYNC.key });
+      if (v.access !== 'office') throw Object.assign(new Error('That office key is not right. Copy it from the "Start here" tab of the spreadsheet.'), { status: 403 });
+      if (v.ready) { showLogin('This sheet was already set up. Sign in.'); return; }
+      await sheetCall({ action: 'save', key: SYNC.key, base: v.version, changes: data });
+      db = data; SYNC.company = data.settings.company;
+      await serverLogin(un, pw, false); startSession(currentUser, false, { pw }); toast('Your warehouse is ready.');
+    } catch (x) { btn.disabled = false; btn.textContent = 'Set up and sign in'; err.textContent = x.status ? x.message : 'Cannot reach the Google Sheet. Check the internet and try again.'; }
+  };
+}
+
+// ----- getting started list on the dashboard (Admin) -----
+function gsSteps() {
+  const s = db.settings, me = currentUser, staff = db.users.filter(u => u.active && !u.demo && u.username !== me.username).length;
+  const emps = db.employees.filter(e => e.active !== false);
+  const bk = serverAuth() ? !!ui.bk?.on : !!s.lastBackup;
+  return [
+    ['Choose your own password', !mustChangePw(me), '<button class="btn sm" data-act="pw-change">Change</button>'],
+    ['Remove the demo data', !!s.ownData, '<button class="btn sm pri" data-act="fresh">Start fresh</button>'],
+    ['Enter your company name, address and TIN', !!(s.company && s.tin && !/^000-000-000/.test(s.tin) && s.company !== 'Northport Trading & Distribution'), '<a class="btn sm" href="#setup">Settings</a>'],
+    ['Import or add your items', !!(s.ownData && db.items.length), '<button class="btn sm" data-act="imp-x" data-k="items">Import</button>'],
+    ['Add your customers and suppliers', !!(s.ownData && db.customers.length && db.suppliers.length), '<button class="btn sm" data-act="imp-x" data-k="customers">Import</button>'],
+    ['Give your staff their own accounts', staff > 0, '<button class="btn sm" data-act="user-new">Add user</button>'],
+    ['Add employees and set their time clock PINs', !!(s.ownData && emps.length && emps.every(e => e.pinHash && !e.pinDemo)), '<a class="btn sm" href="#attendance">Attendance</a>'],
+    [serverAuth() ? 'Nightly backups of the Google Sheet' : 'Save a backup file', bk, serverAuth() ? '<a class="btn sm" href="#setup">Check</a>' : '<button class="btn sm" data-act="bk-dl">Save backup</button>'],
+    ['Fill in the BIR details (business style, branch, invoice series)', !!(s.businessStyle && s.branch && s.series), '<a class="btn sm" href="#setup">Settings</a>']];
+}
+function gettingStarted() {
+  if (!currentUser || currentUser.role !== 'Admin' || db.settings.setupDone) return '';
+  if (serverAuth() && !ui.bk && !ui.bkAsked) { ui.bkAsked = 1; sheetCall({ action: 'backupInfo' }).then(r => { ui.bk = r; if (location.hash.slice(1) === 'dashboard' || !location.hash) render(); }).catch(() => { }); }
+  const st = gsSteps(), done = st.filter(x => x[1]).length;
+  if (done === st.length) return '';
+  return `<div class="card" style="margin-bottom:14px"><div style="display:flex;align-items:center;gap:10px"><h3 style="margin:0">Getting started</h3><span class="small muted">${done} of ${st.length} done</span><button class="btn sm ghost" style="margin-left:auto" data-act="gs-hide">Hide</button></div>
+    <div class="pbar"><i style="width:${Math.round(done / st.length * 100)}%"></i></div>
+    <ol class="steps">${st.map(([t, ok, b], i) => `<li class="${ok ? 'done' : ''}"><span class="ck2">${ok ? '✓' : i + 1}</span><span class="grow">${t}</span>${ok ? '' : b}</li>`).join('')}</ol></div>`;
+}
+
+// ----- Google Sheet: backups and report tabs (Settings) -----
+function sheetCard() {
+  if (!serverAuth() || !SYNC.on) return '';
+  if (!ui.bk && !ui.bkAsked) { ui.bkAsked = 1; sheetCall({ action: 'backupInfo' }).then(r => { ui.bk = r; if (location.hash.slice(1) === 'setup') render(); }).catch(() => { }); }
+  const b = ui.bk;
+  return `<div class="card"><h3>Google Sheet backups and reports</h3>
+    ${!b ? '<p class="small muted">Checking…</p>' : `<p class="small" style="margin-top:0">${b.on ? `<span class="tag t-good">On</span> A copy of the spreadsheet and a backup file are saved every night at about 1 AM in the Drive folder <b>Warehouse backups</b>. The last ${b.keep} are kept.` : '<span class="tag t-warn">Off</span> Nightly backups are not switched on yet. In the spreadsheet, choose <b>Warehouse menu → Set up</b> once more (or run <b>setup</b> in Apps Script).'}</p>
+      <p class="small muted">Last backup: ${b.last ? esc(b.last.replace(/(\d{2})(\d{2})$/, '$1:$2')) : 'none yet'}. To undo a mistake, open the folder, download the newest <b>warehouse-backup</b> file, and use Restore from file above.</p>
+      <p class="small muted">The spreadsheet also has easy-to-read tabs, rebuilt every hour: <b>Report - Stock</b>, <b>Report - Receivables</b> and <b>Report - Sales by month</b>.</p>
+      <div class="toolbar">${b.folder ? `<a class="btn" href="${esc(b.folder)}" target="_blank" rel="noopener">Open backups folder</a>` : ''}${b.sheet ? `<a class="btn" href="${esc(b.sheet)}" target="_blank" rel="noopener">Open the spreadsheet</a>` : ''}<button class="btn" data-act="gs-bk">Back up now</button><button class="btn" data-act="gs-rep">Refresh report tabs</button></div>`}
+    ${db.settings.setupDone ? '<p class="small muted"><a href="#" data-act="gs-show">Show the Getting started list again</a></p>' : ''}</div>`;
+}
+
+// ----- payroll rates (Payroll > Rates) -----
+const RATE_FIELDS = [['year', 'Rates for the year', 1], ['sssMin', 'SSS lowest monthly salary credit (₱)'], ['sssMax', 'SSS highest monthly salary credit (₱)'], ['sssStep', 'SSS salary credit step (₱)'], ['sssEE', 'SSS employee share (%)'], ['sssER', 'SSS employer share (%)'],
+  ['ecLow', 'SSS EC, lower amount (₱)'], ['ecHigh', 'SSS EC, higher amount (₱)'], ['ecAt', 'SSS EC higher amount from salary credit (₱)'], ['philRate', 'PhilHealth premium, total (%)'], ['philFloor', 'PhilHealth salary floor (₱)'], ['philCeil', 'PhilHealth salary ceiling (₱)'],
+  ['hdmfRate', 'Pag-IBIG rate, each side (%)'], ['hdmfMax', 'Pag-IBIG maximum fund salary (₱)']];
+const ratesLine = () => { const R = RATES(); return `Uses the ${R.year} rates: SSS ${R.sssEE + R.sssER}% of the monthly salary credit (${R.sssEE}% employee, ${R.sssER}% employer, plus ₱${R.ecLow} or ₱${R.ecHigh} EC), PhilHealth ${R.philRate}% split equally, Pag-IBIG ${R.hdmfRate}% each on up to ${peso(R.hdmfMax)}.`; };
+function payPageRates(tabs) {
+  const R = RATES(), old = +todayISO().slice(0, 4) > R.year;
+  return `${pageHead('Contribution rates', 'The rates used for SSS, PhilHealth and Pag-IBIG. Change them here when an agency publishes new ones.', canAct('rates-edit') ? '<button class="btn pri" data-act="rates-edit">Change rates</button>' : '')}
+  ${tabs}${old ? `<div class="card warnbox" style="margin-bottom:14px">These are the ${R.year} rates. Check the ${todayISO().slice(0, 4)} circulars of SSS, PhilHealth and Pag-IBIG, then update them or confirm them with Change rates.</div>` : ''}
+  <div class="card"><table><tbody>${RATE_FIELDS.map(([k, l]) => `<tr><td>${l}</td><td class="num"><b>${k === 'year' ? R[k] : qty(R[k])}</b></td></tr>`).join('')}
+    <tr><td>BIR withholding tax</td><td class="num">TRAIN law table (since 2023)</td></tr></tbody></table>
+  <p class="small muted">${ratesLine()} Checked November 2026: SSS 15% with salary credits from ₱5,000 to ₱35,000, PhilHealth 5% on ₱10,000 to ₱100,000, Pag-IBIG 2% on up to ₱10,000 (₱200 each side). These are the same as in 2025. Payrolls already posted keep the amounts they were posted with.</p></div>`;
+}
+function ratesForm() {
+  const R = RATES();
+  modal({ title: 'Change contribution rates', body: `<form id="rtf" class="form">${RATE_FIELDS.map(([k, l]) => `<label class="f"><span>${l}</span><input type="number" step="any" name="${k}" value="${R[k]}" required></label>`).join('')}</form>
+    <p class="small muted">Copy the figures from the latest circulars. Only payrolls posted after saving use the new rates.</p>`,
+    foot: `<button class="btn ghost" id="rtdef">Back to the built-in ${RATE_DEFAULTS.year} rates</button><button class="btn" data-act="close">Cancel</button><button class="btn pri" form="rtf">Save rates</button>`,
+    mount: m => { $('#rtdef', m).onclick = () => { delete db.settings.payRates; closeModal(); commit('Built-in rates restored.'); };
+      $('#rtf', m).onsubmit = e => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); const o = {}; for (const [k] of RATE_FIELDS) o[k] = +f[k];
+        if (!(o.sssMax > o.sssMin && o.sssStep > 0 && o.philCeil > o.philFloor)) { toast('Check the figures: highest must be above lowest.'); return; }
+        db.settings.payRates = o; closeModal(); commit(`Contribution rates for ${o.year} saved.`); }; } });
+}
+// next year's holidays: fixed dates copied, Holy Week and National Heroes Day worked out; the rest are announced later
+function easter(y) { const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), mo = Math.floor((h + l - 7 * m + 114) / 31), da = ((h + l - 7 * m + 114) % 31) + 1; return `${y}-${String(mo).padStart(2, '0')}-${String(da).padStart(2, '0')}`; }
+function holNextYear() {
+  const y = +(ui.yHol || todayISO().slice(0, 4)) + 1, Y = String(y), ea = easter(y);
+  let heroes = `${Y}-08-31`; while (new Date(heroes + 'T00:00:00').getDay() !== 1) heroes = addDays(heroes, -1);
+  const fixed = [['01-01', "New Year's Day", 'Regular'], ['04-09', 'Araw ng Kagitingan', 'Regular'], ['05-01', 'Labor Day', 'Regular'], ['06-12', 'Independence Day', 'Regular'], ['08-21', 'Ninoy Aquino Day', 'Special'],
+    ['11-01', "All Saints' Day", 'Special'], ['11-02', "All Souls' Day", 'Special'], ['11-30', 'Bonifacio Day', 'Regular'], ['12-08', 'Feast of the Immaculate Conception', 'Special'], ['12-24', 'Christmas Eve', 'Special'],
+    ['12-25', 'Christmas Day', 'Regular'], ['12-30', 'Rizal Day', 'Regular'], ['12-31', 'Last day of the year', 'Special']].map(([d, name, type]) => ({ date: `${Y}-${d}`, name, type }));
+  const list = fixed.concat([{ date: addDays(ea, -3), name: 'Maundy Thursday', type: 'Regular' }, { date: addDays(ea, -2), name: 'Good Friday', type: 'Regular' }, { date: addDays(ea, -1), name: 'Black Saturday', type: 'Special' }, { date: heroes, name: 'National Heroes Day', type: 'Regular' }]);
+  db.holidays = (db.holidays || []).filter(h => !h.date.startsWith(Y)).concat(list); ui.yHol = Y;
+  commit(`${list.length} holidays added for ${Y}. Add Chinese New Year, Eid'l Fitr and Eid'l Adha when they are announced, and check the list against the official proclamation.`);
+}
 // ===== Navigation, routing and events =====
 const IC = {
   dashboard: 'M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-3H4zM14 8h6V4h-6z', catalog: 'M3 7l9-4 9 4-9 4zM3 7v10l9 4 9-4V7M12 11v10', 'inventory-report': 'M5 3h10l4 4v14H5zM9 13h6M9 17h6M9 9h2',
@@ -3126,10 +3442,12 @@ const ACTS = {
   'void-or': b => reasonBox(`Void receipt ${b.dataset.no}?`, 'Payments it applied go back to the invoices as unpaid. Use this for bounced checks or receipts entered by mistake.', r => { const err = voidReceipt(b.dataset.no, r); if (err) { toast(err); return; } closeModal(); commit(`${b.dataset.no} voided.`); }),
   'credit-apply': b => { const c = b.dataset.cust, amt = custCredit(c); confirmBox(`Apply ${peso(amt)} of credit to ${cust(c).name}'s oldest open invoices?`, () => { const a = applyCredit(c, todayISO()); closeModal(); commit(a ? `${a.no}: ${peso(a.amount)} applied.` : 'Nothing to apply.'); }); },
   'gl-csv': () => saveFile(`journal_${ui.gl.from}_to_${ui.gl.to}.csv`, '\ufeff' + glCSV()),
-  kiosk: () => confirmBox('Open the time clock on this device? Staff will need to sign in again afterwards.', () => { closeModal(); logout(); showKiosk(); }),
+  kiosk: () => confirmBox('Open the time clock on this device? Staff will need to sign in again afterwards.', () => { closeModal(); if (serverAuth()) { audit('Opened the time clock', ''); save(); currentUser = null; try { sessionStorage.removeItem('wms-session'); localStorage.removeItem('wms-remember'); } catch (e) { } showKiosk(); } else { logout(); showKiosk(); } }),
   'att-new': () => attForm(), 'att-edit': b => attForm(b.dataset.emp, b.dataset.d), 'pin-set': b => pinForm(b.dataset.emp),
   'pay-cut': b => { ui.pay = cutoff(b.dataset.a); render(); }, 'pay-post': () => confirmBox(`Post payroll for ${ui.pay.label}? Attendance for this period is then locked into the payroll.`, () => { const p = postPayroll(ui.pay); closeModal(); commit(p ? `${p.no} posted. Net pay ${peso(p.net)}.` : 'Already posted.'); }),
-  'sync-off': () => confirmBox('Disconnect this device from the server? It keeps a copy of the data but stops sharing changes.', () => { localStorage.removeItem('wms-sync'); SYNC.on = false; clearInterval(SYNC.poll); commit('Disconnected. This device now works on its own.'); }),
+  'sync-off': () => confirmBox(serverAuth() ? 'Disconnect this device from the Google Sheet? It keeps a copy of the data but stops sharing changes. Passwords stay in the sheet, so you choose a password for this device next, and other people cannot sign in here until an Admin sets theirs.' : 'Disconnect this device from the server? It keeps a copy of the data but stops sharing changes.', () => {
+    const sa = serverAuth(); if (sa) { serverLogout(); forgetBase(); } localStorage.removeItem('wms-sync'); SYNC.on = false; SYNC.offline = false; clearInterval(SYNC.poll); commit('Disconnected. This device now works on its own.');
+    if (sa && currentUser) { try { sessionStorage.setItem('wms-session', currentUser.username); } catch (e) { } forcePw(currentUser, null, 'This device now works on its own and checks passwords itself.'); } }),
   'sync-clock': async () => { try { const link = await syncClockLink();
     modal({ title: 'Time clock for phones', narrow: true, body: `<p style="margin-top:0">Send this link to drivers and staff. On their phone it opens only the time clock: they tap their name and enter their PIN. It cannot see any other data.</p><textarea readonly style="height:80px;font-family:monospace;font-size:13px">${esc(link)}</textarea><p class="small muted">Clock-ins use the server's Philippine time, and the phone's location if the employee allows it.</p>`,
       foot: `<button class="btn" data-act="close">Close</button><button class="btn pri" id="cpl">Copy link</button>`, mount: m => $('#cpl', m).onclick = async () => { try { await navigator.clipboard.writeText(link); toast('Link copied.'); } catch (e) { toast('Select the link and copy it.'); } } }); } catch (e) { toast('Cannot reach the server.'); } },
@@ -3152,8 +3470,11 @@ const ACTS = {
   'rep-csv': () => saveFile(`inventory-report_${ui.rep.from}_to_${ui.rep.to}.csv`, '\ufeff' + repCSV()),
   'rep-copy': async () => { const t = repCSV().split('\n').map(l => l.match(/("([^"]|"")*"|[^,]*)(,|$)/g).filter(x => x !== '').map(c => c.replace(/,$/, '').replace(/^"|"$/g, '').replace(/""/g, '"')).join('\t')).join('\n'); try { await navigator.clipboard.writeText(t); toast('Copied. Paste into Excel or Google Sheets.'); } catch (e) { modal({ title: 'Copy the report', body: `<textarea style="height:260px;font-family:monospace;font-size:12px">${esc(t)}</textarea>` }); } },
   export: exportBox, import: importBox,
-  reset: () => confirmBox('Replace everything with fresh demo data? Users stay.', () => { const cu = currentUser.username, us = db.users; currentUser = null; seed(); db.users = us; currentUser = us.find(u => u.username === cu); commit('Demo data reloaded.'); location.hash = 'dashboard'; }),
-  blank: () => confirmBox('Clear all transactions and stock? Master files stay.', () => { ['pos', 'rrs', 'sos', 'drs', 'invoices', 'returns', 'receipts', 'moves'].forEach(k => db[k] = []); db.seq = {}; db.items.forEach(i => i.onHand = 0); commit('Transactions cleared.'); })
+  reset: () => confirmBox('Replace everything with the demo data again? Users stay. Use this only to try the app.', () => { const cu = currentUser.username, us = db.users; currentUser = null; seed(); db.users = us; currentUser = us.find(u => u.username === cu); commit('Demo data reloaded.'); location.hash = 'dashboard'; }),
+  fresh: () => freshForm(), 'gs-hide': () => { db.settings.setupDone = todayISO(); commit('Getting started list hidden. You can show it again in Settings.'); }, 'gs-show': () => { delete db.settings.setupDone; commit(''); location.hash = 'dashboard'; },
+  'gs-bk': async () => { try { const r = await sheetCall({ action: 'backup' }); ui.bk = r; toast('Backup saved in your Google Drive.'); render(); } catch (e) { toast(e.status ? e.message : 'Cannot reach the Google Sheet.'); } },
+  'gs-rep': async () => { try { await sheetCall({ action: 'reports' }); toast('The report tabs in the spreadsheet are up to date.'); } catch (e) { toast(e.status ? e.message : 'Cannot reach the Google Sheet.'); } },
+  'rates-edit': () => ratesForm(), 'hol-next': () => holNextYear()
 };
 document.addEventListener('click', e => {
   if (!e.target.closest('.qnew') || e.target.closest('[data-closeq]')) { const q = $('#qmenu'); if (q) q.innerHTML = ''; }
@@ -3273,16 +3594,19 @@ let idleT; const bump = () => { clearTimeout(idleT); idleT = setTimeout(() => { 
 ['click', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, bump, { passive: true })); bump();
 // boot
 try { const s = localStorage.getItem(KEY); if (s) db = JSON.parse(s); } catch (e) { db = null; }
-if (!db || !db.items) seed(); else { migrate(); save(); }
-ensureUsers();
+const SA = serverAuth();
+if (!SA) { if (!db || !db.items) seed(); else { migrate(); save(); } ensureUsers(); }
+else if (db && db.items) { try { migrate(); } catch (e) { db = null; } } else db = null;
 const wantClock = new URLSearchParams(location.search).has('clock') || (!syncCfg() && localStorage.getItem('wms-clock'));
-if (!wantClock) { if (resumeSession()) render(); else showLogin(); }
+if (SA && !wantClock) waitScreen('Connecting to your Google Sheet…');
+else if (!wantClock) { if (resumeSession()) render(); else showLogin(); }
 Promise.all([loadPhotos(), gasParams()]).then(async () => {
   if (wantClock && await phoneClock()) return;
+  if (SA) { await serverBoot(); return; }
   if (syncCfg() && await syncStart()) { if (currentUser || resumeSession()) render(); else showLogin(); } else { save(); if (currentUser) render(); }
 });
-setTimeout(snapshot, 4000);
-window.wms = { get db() { return db; }, get user() { return currentUser; }, item, poStatus, invBal, invStatus, snapshot, snapList }; // console access for power users
+setTimeout(() => { if (db?.items) snapshot(); }, 4000);
+window.wms = { get db() { return db; }, get user() { return currentUser; }, get sync() { return SYNC; }, pull, push, item, poStatus, invBal, invStatus, snapshot, snapList }; // console access for power users
 }
 </script>
 </body>

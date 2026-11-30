@@ -28,7 +28,7 @@ const by = (a, k) => Object.fromEntries(a.map(x => [x[k], x]));
 
 let db = null;
 const who = () => (typeof currentUser !== 'undefined' && currentUser) ? currentUser.username : 'system';
-function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); if (typeof scheduleSnap === 'function' && currentUser) scheduleSnap(); if (typeof SYNC !== 'undefined' && SYNC.on) schedulePush(); return true; } catch (e) { if (e && /quota/i.test(e.name + e.message) && typeof toast === 'function') toast('Browser storage is full. Copy a backup and remove some photos.'); return false; } }
+function save() { if (!db) return false; try { localStorage.setItem(KEY, JSON.stringify(db)); if (typeof scheduleSnap === 'function' && currentUser) scheduleSnap(); if (typeof SYNC !== 'undefined' && SYNC.on) schedulePush(); return true; } catch (e) { if (e && /quota/i.test(e.name + e.message) && typeof toast === 'function') toast('Browser storage is full. Copy a backup and remove some photos.'); return false; } }
 function nextNo(p) { db.seq[p] = (db.seq[p] || 0) + 1; return p + '-' + pad(db.seq[p]); }
 const item = c => db.items.find(i => i.code === c);
 const cust = c => db.customers.find(x => x.code === c);
@@ -275,8 +275,7 @@ function migrate() {
   db.attendance ||= []; db.payrolls ||= []; db.holidays ||= HOLIDAYS_2026.map(h => ({ ...h }));
   const RATE = { Driver: ['Daily', 750, '05:00', '14:00'], Helper: ['Daily', 695, '05:00', '14:00'], Sales: ['Monthly', 24000, '08:00', '17:00'], Warehouse: ['Monthly', 21000, '07:00', '16:00'], Collector: ['Daily', 720, '08:00', '17:00'] };
   db.employees.forEach(e => { if (!e.rateType) { const r = RATE[e.role] || ['Daily', 695, '08:00', '17:00']; Object.assign(e, { rateType: r[0], rate: r[1], shiftIn: r[2], shiftOut: r[3] }); }
-    if (e.leave === undefined) e.leave = 5;
-    if (!e.pinHash && typeof setPin === 'function') setPin(e, '1234'); });
+    if (e.leave === undefined) e.leave = 5; }); // new employees have no PIN until one is set (Attendance > Set PIN)
   [['2020', 'Accrued import charges', 'Liability'], ['2200', 'Customer advances', 'Liability'], ['2300', 'SSS, PhilHealth and Pag-IBIG payable', 'Liability'], ['2310', 'Withholding tax payable', 'Liability'], ['3000', 'Owner\'s equity – opening balances', 'Equity'], ['3100', 'Retained earnings', 'Equity'], ['5200', 'Salaries and wages', 'Expense'], ['5210', 'Employer SSS, PhilHealth and Pag-IBIG', 'Expense']].forEach(([code, name, type]) => { if (!db.accounts.some(a => a.code === code)) db.accounts.push({ code, name, type }); });
   db.accounts.sort((a, b) => a.code.localeCompare(b.code));
 }

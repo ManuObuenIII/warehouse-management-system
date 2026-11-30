@@ -1,42 +1,73 @@
 // ===== Shared online version: sync with the warehouse server =====
 // Off until a server is connected in Settings. Then every save is sent to the server, and other people's
 // changes are pulled in every few seconds. Changes made at the same moment are merged record by record.
-const SYNC = { renames: [], cx: {}, on: false, url: '', key: '', version: 0, base: {}, pushing: false, dirty: false, timer: null, poll: null, last: null, err: '', conflicts: 0 };
+const SYNC = { renames: [], cx: {}, on: false, url: '', key: '', token: '', version: 0, base: {}, pushing: false, dirty: false, timer: null, poll: null, last: null, err: '', conflicts: 0, offline: false, forceFull: false, polls: 0 };
 const syncCfg = () => { try { return JSON.parse(localStorage.getItem('wms-sync') || 'null'); } catch (e) { return null; } };
 // Two kinds of server: the Google Sheet (an Apps Script web app, see sheet/SETUP.md) or the older Node server.
 // Inside Apps Script the app talks to the script directly; elsewhere it posts to the web app address.
 const inGas = () => typeof google !== 'undefined' && !!(google.script && google.script.run);
 const sheetMode = () => inGas() || /script\.google(usercontent)?\.com|\/macros\/s\//.test(SYNC.url || '');
+// With the Google Sheet, people sign in on the server: the password is checked by Google, not in this browser.
+const serverAuth = () => inGas() || (!!syncCfg()?.url && /script\.google(usercontent)?\.com|\/macros\/s\//.test(syncCfg().url));
+const savedToken = () => { try { return sessionStorage.getItem('wms-token') || localStorage.getItem('wms-token') || ''; } catch (e) { return ''; } };
+function keepToken(t, remember) { try { sessionStorage.setItem('wms-token', t); if (remember) localStorage.setItem('wms-token', t); else localStorage.removeItem('wms-token'); } catch (e) { } SYNC.token = t; }
+function dropToken() { try { sessionStorage.removeItem('wms-token'); localStorage.removeItem('wms-token'); } catch (e) { } SYNC.token = ''; }
 function sheetReq(path, opt) {
   const [p, q] = path.split('?'), m = (opt.method || 'GET').toUpperCase(), b = opt.body || {}, k = new URLSearchParams(q || '').get('k');
   const map = { '/api/version': { action: 'version' }, '/api/photos': { action: 'photos' }, '/api/clock-key': { action: 'clockKey' }, '/api/roster': { action: 'roster' }, '/api/ping': { action: 'ping' },
-    '/api/state': m === 'POST' ? { action: 'save', base: b.base, changes: b.changes } : { action: 'state' },
+    '/api/state': m === 'POST' ? { action: 'save', base: b.base, changes: b.changes, patches: b.patches } : { action: 'state' },
     '/api/photo': m === 'PUT' ? { action: 'photoPut', k: b.k, v: b.v } : { action: 'photo', k },
     '/api/clock': { action: 'clock', ...b } };
-  return map[p] || { action: p.replace('/api/', '') };
+  return map[p] || { action: p.replace('/api/', ''), ...b };
 }
 async function sheetCall(req) {
   let txt;
+  if (!req.token && SYNC.token) req.token = SYNC.token;
   if (inGas()) txt = await new Promise((ok, bad) => google.script.run.withSuccessHandler(ok).withFailureHandler(bad).api(req));
-  else { const r = await fetch(SYNC.url, { method: 'POST', body: JSON.stringify(req), redirect: 'follow' }); txt = await r.text(); }
+  else { const r = await fetch(SYNC.url || syncCfg()?.url, { method: 'POST', body: JSON.stringify(req), redirect: 'follow' }); txt = await r.text(); }
   let j; try { j = typeof txt === 'string' ? JSON.parse(txt) : txt; } catch (e) { const er = new Error('The address is not the warehouse Google Sheet web app.'); er.status = 404; throw er; }
-  if (!j.ok) { const e = new Error(j.error || 'Server error'); e.status = j.status; e.body = j; throw e; } return j;
+  if (!j.ok) { const e = new Error(j.error || 'Server error'); e.status = j.status; e.body = j; if (j.signin && req.action !== 'login') signedOutByServer(); throw e; } return j;
 }
 async function api(path, opt = {}) {
   if (sheetMode()) return sheetCall({ ...sheetReq(path, opt), key: SYNC.key, user: currentUser?.username || '' });
   const r = await fetch((SYNC.url || '') + path, { ...opt, headers: { 'Content-Type': 'application/json', 'X-Key': SYNC.key, 'X-User': currentUser?.username || '', ...(opt.headers || {}) }, body: opt.body ? JSON.stringify(opt.body) : undefined });
   const j = await r.json().catch(() => ({})); if (!r.ok) { const e = new Error(j.error || r.statusText); e.status = r.status; e.body = j; throw e; } return j;
 }
-// Inside Apps Script, a link ending in ?key=OFFICEKEY connects by itself. This matters when the browser
-// blocks storage for the web link, because then the key cannot be remembered between visits.
+// the server ended this session (signed out elsewhere, password reset, account switched off)
+function signedOutByServer() { if (!currentUser) return; dropToken(); SYNC.on = false; clearInterval(SYNC.poll); currentUser = null; showLogin('Please sign in again.'); }
+// Inside Apps Script, a link ending in ?key=OFFICEKEY fills in the office key on the first-time setup screen.
 function gasParams() {
   if (!inGas() || !google.script.url) return Promise.resolve();
   return new Promise(ok => { const t = setTimeout(ok, 4000); google.script.url.getLocation(loc => { clearTimeout(t); const k = loc?.parameter?.key;
-    if (k && !syncCfg()) localStorage.setItem('wms-sync', JSON.stringify({ url: '', key: k })); ok(); }); });
+    if (k) SYNC.key = k; ok(); }); });
 }
 // the link that opens only the time clock on employees' phones
 async function syncClockLink() { const r = await api('/api/clock-key'); return r.url ? `${r.url}?k=${encodeURIComponent(r.key)}` : `${SYNC.url || location.origin}/?clock=${encodeURIComponent(r.key)}`; }
-const recKey = x => x && typeof x === 'object' ? (x.no ?? (x.emp && x.date ? x.emp + '|' + x.date : undefined) ?? x.code ?? x.username ?? x.plate ?? (x.date && x.name ? x.date + '|' + x.name : undefined)) : undefined;
+// the key of a record in a list; the Google Sheet script (recKey_ in Code.gs) uses exactly the same rules
+function recKey(x) {
+  if (!x || typeof x !== 'object') return undefined;
+  if (x.no != null) return String(x.no); if (x.id != null) return 'id:' + x.id; if (x.emp && x.date) return x.emp + '|' + x.date;
+  if (x.code != null) return String(x.code); if (x.username != null) return String(x.username); if (x.plate != null) return String(x.plate);
+  if (x.date && x.name) return x.date + '|' + x.name; if (x.at && x.action) return [x.at, x.user, x.action, x.detail].join('|');
+  return undefined;
+}
+// replace changed records where they are, add new ones at the end, then drop deleted ones (same as applyPatch_ in Code.gs)
+function applyPatch(arr, up = [], rm = []) {
+  const out = arr.slice(), idx = new Map(out.map((x, i) => [recKey(x), i]));
+  up.forEach(r => { const k = recKey(r); if (k !== undefined && idx.has(k)) out[idx.get(k)] = r; else { idx.set(k, out.length); out.push(r); } });
+  if (!rm.length) return out; const gone = new Set(rm.map(String)); return out.filter(x => !gone.has(recKey(x)));
+}
+// only the records that changed in one list since the last sync, or null when the whole list must be sent
+function diffList(k) {
+  if (SYNC.base[k] === undefined) return null;
+  const b = JSON.parse(SYNC.base[k]), m = db[k]; if (!Array.isArray(b) || !Array.isArray(m)) return null;
+  const keyed = a => { const s = new Set(); for (const x of a) { const kk = recKey(x); if (kk === undefined || s.has(kk)) return false; s.add(kk); } return true; };
+  if (!keyed(b) || !keyed(m)) return null;
+  const bm = new Map(b.map(x => [recKey(x), JSON.stringify(x)])), mk = new Set(m.map(recKey));
+  const up = m.filter(x => bm.get(recKey(x)) !== JSON.stringify(x)), rm = b.map(recKey).filter(kk => !mk.has(kk));
+  if (up.length > Math.max(40, m.length / 2) || rm.length > 40) return null;
+  return JSON.stringify(applyPatch(b, up, rm)) === JSON.stringify(m) ? { up, rm } : null; // the order changed: send the whole list
+}
 // three-way merge: base = what we last had from the server, mine = this device, theirs = the server now
 function merge3(base, mine, theirs, name) {
   const S = v => JSON.stringify(v);
@@ -78,26 +109,50 @@ function applyRemote(remote) {
 }
 async function pull(force) {
   const v = await api('/api/version'); if (!force && v.version === SYNC.version) return false;
-  const s = await api('/api/state'); if (!s.data) return false;
-  const pending = changedKeys().length; applyRemote(s.data); SYNC.version = s.version;
+  let remote = null, ver = v.version;
+  // download only what changed since our version; every 20th check, or when unsure, the whole data set
+  if (sheetMode() && !SYNC.forceFull && SYNC.version && SYNC.polls % 20 !== 19) {
+    try { const r = await sheetCall({ action: 'since', from: SYNC.version, key: SYNC.key });
+      if (r.steps) { remote = {}; for (const k of Object.keys(SYNC.base)) remote[k] = JSON.parse(SYNC.base[k]);
+        r.steps.forEach(st => { Object.entries(st.c || {}).forEach(([k, val]) => { remote[k] = val; }); Object.entries(st.p || {}).forEach(([k, pt]) => { remote[k] = applyPatch(Array.isArray(remote[k]) ? remote[k] : [], pt.up, pt.rm); }); });
+        ver = r.version; } } catch (e) { if (e.status === 401) throw e; remote = null; }
+  }
+  if (!remote) { const s = await api('/api/state'); if (!s.data) return false; remote = s.data; ver = s.version; SYNC.forceFull = false; }
+  const pending = changedKeys().length; applyRemote(remote); SYNC.version = ver;
   // with unsent changes, the server copy becomes the base so the merged changes are sent next
-  if (!pending) snapBase(); else { SYNC.base = {}; for (const k of Object.keys(s.data)) SYNC.base[k] = JSON.stringify(s.data[k]); }
-  SYNC.last = new Date(); return true;
+  if (!pending) snapBase(); else { SYNC.base = {}; for (const k of Object.keys(remote)) SYNC.base[k] = JSON.stringify(remote[k]); }
+  SYNC.last = new Date(); keepBase(); return true;
 }
-const changedKeys = () => Object.keys(db).filter(k => JSON.stringify(db[k]) !== SYNC.base[k]);
+const changedKeys = () => db ? Object.keys(db).filter(k => JSON.stringify(db[k]) !== SYNC.base[k]) : [];
 async function push() {
   if (!SYNC.on || SYNC.pushing) { SYNC.dirty = true; return; }
+  if (sheetMode() && currentUser?.role === 'Owner') { snapBase(); return; } // the Owner role only looks
   SYNC.pushing = true; SYNC.dirty = false;
   try {
     for (let tries = 0; tries < 4; tries++) {
       const keys = changedKeys(); if (!keys.length) break;
-      const changes = {}; keys.forEach(k => changes[k] = db[k]);
-      try { const r = await api('/api/state', { method: 'POST', body: { base: SYNC.version, changes } }); SYNC.version = r.version; keys.forEach(k => SYNC.base[k] = JSON.stringify(changes[k])); SYNC.err = ''; SYNC.last = new Date(); break; }
+      const changes = {}, patches = {};
+      keys.forEach(k => { const d = sheetMode() ? diffList(k) : null; if (d) patches[k] = d; else changes[k] = db[k]; });
+      const sent = {}; keys.forEach(k => sent[k] = JSON.stringify(db[k]));
+      try { const r = await api('/api/state', { method: 'POST', body: { base: SYNC.version, changes, patches } }); SYNC.version = r.version; keys.forEach(k => SYNC.base[k] = sent[k]);
+        if (r.dropped?.length) SYNC.forceFull = true; SYNC.err = ''; SYNC.offline = false; SYNC.last = new Date(); keepBase(); break; }
       catch (e) { if (e.status !== 409) throw e; await pull(true); if (!$('.modal')) render(); }
     }
-  } catch (e) { SYNC.err = e.status === 401 ? 'The office key is wrong.' : 'Cannot reach the ' + (sheetMode() ? 'Google Sheet' : 'server') + '. Changes are kept on this device and sent when it is back.'; }
+  } catch (e) { if (e.status === 401 && sheetMode()) { SYNC.err = 'Please sign in again.'; }
+    else if (e.status === 403) { SYNC.err = e.message; snapBase(); toast(e.message); }
+    else { SYNC.offline = !e.status; SYNC.err = e.status === 401 ? 'The office key is wrong.' : 'Cannot reach the ' + (sheetMode() ? 'Google Sheet' : 'server') + '. Your changes are kept on this device and sent when the internet is back.'; } }
   finally { SYNC.pushing = false; syncBadge(); if (SYNC.dirty) schedulePush(); }
 }
+// The last synced copy is kept on this device (when the browser allows it), so changes made while the
+// internet was down are not lost when the app is closed: they are merged and sent at the next start.
+let kvDB = null;
+function kvOpen() { return kvDB ? Promise.resolve(kvDB) : new Promise(res => { try { const r = indexedDB.open('wms-sync', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(kvDB = r.result); r.onerror = () => res(null); } catch (e) { res(null); } }); }
+const kv = (mode, fn) => kvOpen().then(d => d && new Promise((res, rej) => { const tx = d.transaction('kv', mode), r = fn(tx.objectStore('kv')); tx.oncomplete = () => res(r && r.result); tx.onerror = () => rej(tx.error); })).catch(() => null);
+let kbT; function keepBase() { if (!STORE_OK) return; clearTimeout(kbT); kbT = setTimeout(() => kv('readwrite', s => s.put({ url: SYNC.url, version: SYNC.version, base: SYNC.base, at: Date.now() }, 'base')), 1500); }
+const loadBase = () => STORE_OK ? kv('readonly', s => s.get('base')) : Promise.resolve(null);
+const forgetBase = () => kv('readwrite', s => s.delete('base'));
+window.addEventListener('online', () => { if (SYNC.on) { SYNC.offline = false; push(); } });
+window.addEventListener('beforeunload', e => { if (SYNC.on && changedKeys().length && !STORE_OK) { e.preventDefault(); e.returnValue = 'Some changes are not saved to the Google Sheet yet.'; } });
 function schedulePush() { if (!SYNC.on) return; clearTimeout(SYNC.timer); SYNC.timer = setTimeout(push, 700); }
 async function syncPhoto(k, v) { if (!SYNC.on) return; try { await api('/api/photo', { method: 'PUT', body: { k, v: v || '' } }); } catch (e) { } }
 async function pullPhotos() {
@@ -106,35 +161,79 @@ async function pullPhotos() {
     const local = Object.keys(photos).filter(k => !keys.includes(k)); for (const k of local) await syncPhoto(k, photos[k]);
     if (n && currentUser && !$('.modal')) render(); } catch (e) { }
 }
-function syncBadge() { const el = $('#syncdot'); if (!el) return; el.className = 'syncdot ' + (!SYNC.on ? '' : SYNC.err ? 'bad' : changedKeys().length ? 'busy' : 'ok'); el.title = !SYNC.on ? '' : SYNC.err || (changedKeys().length ? 'Sending changes…' : `Up to date${SYNC.last ? ' · ' + SYNC.last.toLocaleTimeString('en-PH') : ''}`); }
-async function syncStart() {
-  const c = syncCfg(); if (!c || !c.key) return false;
-  Object.assign(SYNC, { url: c.url || '', key: c.key });
-  try {
-    const s = await api('/api/state'); SYNC.on = true;
-    if (s.data && s.data.items) { const me = currentUser?.username; db = s.data; restock(); migrate(); ensureUsers(); currentUser = me ? db.users.find(u => u.username === me && u.active) || null : null;
-      try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { } SYNC.version = s.version; snapBase(); }
-    else { SYNC.version = s.version; SYNC.base = {}; await push(); }
-    SYNC.last = new Date(); clearInterval(SYNC.poll);
-    SYNC.poll = setInterval(async () => { if (SYNC.pushing) return; if (changedKeys().length) { push(); return; } try { if (await pull()) { SYNC.err = ''; if (currentUser && !$('.modal') && !document.activeElement?.matches('input,textarea,select')) render(); } } catch (e) { SYNC.err = 'Cannot reach the server.'; } syncBadge(); }, sheetMode() ? 15000 : 8000);
-    pullPhotos(); return true;
-  } catch (e) { SYNC.on = false; SYNC.err = e.status === 401 || e.status === 403 ? 'The office key is wrong.' : e.status && e.status !== 503 ? e.message : 'Cannot reach the ' + (sheetMode() ? 'Google Sheet' : 'server') + '.'; return false; }
+function syncBadge() { netBar(); const el = $('#syncdot'); if (!el) return; el.className = 'syncdot ' + (!SYNC.on ? '' : SYNC.err ? 'bad' : changedKeys().length ? 'busy' : 'ok'); el.title = !SYNC.on ? '' : SYNC.err || (changedKeys().length ? 'Sending changes…' : `Up to date${SYNC.last ? ' · ' + SYNC.last.toLocaleTimeString('en-PH') : ''}`); }
+// a bar across the top while changes wait for the internet
+function netBar() {
+  let b = $('#netbar'); const n = SYNC.on || SYNC.offline ? changedKeys().length : 0, show = (SYNC.offline || (SYNC.err && SYNC.on)) && currentUser;
+  if (!show) { b?.remove(); return; }
+  if (!b) { b = document.createElement('div'); b.id = 'netbar'; b.setAttribute('role', 'status'); document.body.append(b); }
+  b.textContent = SYNC.err && !SYNC.offline ? SYNC.err : `No connection to the ${sheetMode() ? 'Google Sheet' : 'server'}. ${n ? 'Your changes are kept on this device and will be sent when the internet is back.' : 'You can keep working; changes are sent when the internet is back.'}${!STORE_OK && n ? ' Do not close or reload this page until then.' : ''}`;
 }
+async function syncStart() {
+  const c = syncCfg(), sa = serverAuth();
+  if (!sa && (!c || !c.key)) return false;
+  Object.assign(SYNC, { url: c?.url || '', key: sa ? SYNC.key : c.key });
+  if (sa) { SYNC.token ||= savedToken(); SYNC.me ||= savedMe(); if (!SYNC.token) return false; }
+  const kept = sa ? await loadBase() : null, mine = kept && kept.url === SYNC.url && db?.items && Object.keys(kept.base || {}).length;
+  try {
+    const s = await api('/api/state'); SYNC.on = true; SYNC.offline = false; SYNC.err = '';
+    const me = sa ? SYNC.me : currentUser?.username;
+    if (s.data && s.data.items) {
+      if (mine && Object.keys(db).some(k => JSON.stringify(db[k]) !== kept.base[k])) {
+        // this device has changes that never reached the sheet: merge them with the sheet and send them
+        SYNC.base = kept.base; applyRemote(s.data); SYNC.base = {}; for (const k of Object.keys(s.data)) SYNC.base[k] = JSON.stringify(s.data[k]);
+        SYNC.version = s.version; toast('Sending the changes made on this device while it was offline.');
+      } else { db = s.data; restock(); migrate(); if (!sa) ensureUsers(); SYNC.version = s.version; snapBase(); }
+      currentUser = me ? db.users.find(u => u.username === me && u.active) || null : null;
+      try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { }
+    }
+    else { SYNC.version = s.version; SYNC.base = {}; await push(); }
+    SYNC.last = new Date(); keepBase(); startPolling(); pullPhotos(); if (changedKeys().length) schedulePush(); return true;
+  } catch (e) {
+    if (sa && !e.status && mine && SYNC.me) { // no internet: keep working on this device's copy
+      SYNC.on = true; SYNC.offline = true; SYNC.base = kept.base; SYNC.version = kept.version;
+      currentUser = db.users.find(u => u.username === SYNC.me && u.active) || null; startPolling(); return !!currentUser; }
+    SYNC.on = false; if (e.status === 401 && sa) dropToken();
+    SYNC.err = e.status === 401 || e.status === 403 ? (sa ? 'Please sign in again.' : 'The office key is wrong.') : e.status && e.status !== 503 ? e.message : 'Cannot reach the ' + (sheetMode() ? 'Google Sheet' : 'server') + '.'; return false; }
+}
+function startPolling() {
+  clearInterval(SYNC.poll);
+  SYNC.poll = setInterval(async () => { if (SYNC.pushing) return; SYNC.polls++;
+    if (changedKeys().length) { push(); return; }
+    try { if (await pull()) { SYNC.err = ''; if (currentUser && !$('.modal') && !document.activeElement?.matches('input,textarea,select')) render(); } SYNC.offline = false; SYNC.err = ''; }
+    catch (e) { SYNC.offline = !e.status; SYNC.err = e.status ? e.message : 'Cannot reach the ' + (sheetMode() ? 'Google Sheet' : 'server') + '.'; } syncBadge(); }, sheetMode() ? 15000 : 8000);
+}
+const savedMe = () => { try { return sessionStorage.getItem('wms-me') || localStorage.getItem('wms-me') || ''; } catch (e) { return ''; } };
+// sign in on the Google Sheet (the password is checked there)
+async function serverLogin(username, password, remember) {
+  const r = await sheetCall({ action: 'login', username, password, remember: !!remember, key: SYNC.key });
+  keepToken(r.token, remember); SYNC.me = r.user.username;
+  try { sessionStorage.setItem('wms-me', r.user.username); if (remember) localStorage.setItem('wms-me', r.user.username); else localStorage.removeItem('wms-me'); } catch (e) { }
+  if (!(await syncStart())) throw new Error(SYNC.err || 'Could not load the data.');
+  if (!currentUser) throw new Error('This account cannot sign in.');
+  return r;
+}
+async function serverLogout() { const t = SYNC.token; dropToken(); try { localStorage.removeItem('wms-me'); sessionStorage.removeItem('wms-me'); } catch (e) { } SYNC.me = ''; SYNC.on = false; clearInterval(SYNC.poll); if (t) sheetCall({ action: 'logout', token: t }).catch(() => { }); }
 function syncCard() {
-  const c = syncCfg();
+  const c = syncCfg(), sa = serverAuth();
   return `<div class="card"><h3>Shared online version</h3>
-  ${SYNC.on ? `<p class="small" style="margin-top:0"><span class="syncdot ok" style="position:static;display:inline-block"></span> Connected to <b>${sheetMode() ? 'your Google Sheet' : esc(SYNC.url || location.host)}</b>. Every device that connects sees the same data. Version ${SYNC.version}${SYNC.last ? ', last synced ' + SYNC.last.toLocaleTimeString('en-PH') : ''}.</p>
-    <div class="toolbar"><button class="btn" data-act="sync-clock">Time clock link for phones</button><button class="btn ghost" data-act="sync-off">Disconnect this device</button></div>`
-  : `<p class="small muted" style="margin-top:0">${c ? `<span class="down">${esc(SYNC.err || 'Not connected.')}</span> ` : ''}${!STORE_OK ? '<b>This browser does not let the web link keep data between visits.</b> Open the link with <code>?key=</code> and your office key added at the end, so it connects by itself every time. ' : 'This device keeps its own data. '}${inGas() ? 'Enter the office key from the <b>Start here</b> tab of your Google Sheet to share the same records with every device.' : 'Once your warehouse Google Sheet is set up, connect each computer here so everyone shares the same records. The steps are in sheet/SETUP.md.'}</p>
-    <form id="syncf" class="form">${inGas() ? '<input type="hidden" name="url" value="">' : `<label class="f"><span>Google Sheet web app address</span><input name="url" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(c?.url || '')}"></label>`}<label class="f"><span>Office key</span><input name="key" type="password" autocomplete="off" value="${esc(c?.key || '')}"></label>
+  ${SYNC.on ? `<p class="small" style="margin-top:0"><span class="syncdot ${SYNC.offline ? 'bad' : 'ok'}" style="position:static;display:inline-block"></span> ${SYNC.offline ? 'Offline. Working on this device\'s copy of' : 'Connected to'} <b>${sheetMode() ? 'your Google Sheet' : esc(SYNC.url || location.host)}</b>. Every device that connects sees the same data. Version ${SYNC.version}${SYNC.last ? ', last synced ' + SYNC.last.toLocaleTimeString('en-PH') : ''}.</p>
+    ${sa ? '<p class="small muted">Everyone signs in with their own username and password, checked by Google. Passwords are never sent to this device\'s copy of the data.</p>' : ''}
+    <div class="toolbar"><button class="btn" data-act="sync-clock">Time clock link for phones</button>${inGas() ? '' : '<button class="btn ghost" data-act="sync-off">Disconnect this device</button>'}</div>`
+  : `<p class="small muted" style="margin-top:0">${c ? `<span class="down">${esc(SYNC.err || 'Not connected.')}</span> ` : ''}This device keeps its own data. Once your warehouse Google Sheet is set up (see sheet/SETUP.md), paste its web app address here so everyone shares the same records.</p>
+    <form id="syncf" class="form"><label class="f wide"><span>Google Sheet web app address</span><input name="url" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(c?.url || '')}"></label>
+    <label class="f wide"><span>Office key (only for the older Node server)</span><input name="key" type="password" autocomplete="off" value="${esc(c?.key || '')}"></label>
     <div class="wide"><button class="btn pri">Connect</button></div></form>
-    <p class="small muted">On the first connection to an empty sheet, this device's data is uploaded. On a sheet that already has data, this device switches to the sheet's data, so save a backup file first.</p>`}</div>`;
+    <p class="small muted">With a Google Sheet, you then sign in with an account saved in the sheet. A new, empty sheet asks for its first-time setup, where you can upload this device's data. Save a backup file first.</p>`}</div>`;
 }
 document.addEventListener('submit', async e => { if (e.target.id !== 'syncf') return; e.preventDefault(); const f = e.target, url = f.url.value.trim().replace(/\/+$/, ''), key = f.key.value.trim();
   const sameOrigin = !inGas() && location.protocol.startsWith('http') && url === location.origin;
-  if (!inGas() && !url) { toast('Paste the web app address from Apps Script first.'); return; }
+  if (!url) { toast('Paste the web app address from Apps Script first.'); return; }
   localStorage.setItem('wms-sync', JSON.stringify({ url: sameOrigin ? '' : url, key })); toast('Connecting…');
-  if (await syncStart()) { audit('Connected to server', url); commit(sheetMode() ? 'Connected. This device now shares data through your Google Sheet.' : 'Connected. This device now shares data with the server.'); } else { render(); toast(SYNC.err); } });
+  if (serverAuth()) { SYNC.url = url; try { const p = await sheetCall({ action: 'ping' }); audit('Connected to Google Sheet', url); save(); const me = currentUser; currentUser = null; dropToken();
+      if (p.ready) showLogin('Connected. Sign in with your account on the Google Sheet.'); else firstRun(p, me); }
+    catch (er) { localStorage.removeItem('wms-sync'); render(); toast(er.status ? er.message : 'Cannot reach that address. Check it and the internet.'); } return; }
+  if (await syncStart()) { audit('Connected to server', url); commit('Connected. This device now shares data with the server.'); } else { render(); toast(SYNC.err); } });
 // a phone opened with ?clock=KEY becomes a time clock for employees
 async function phoneClock() {
   const q = new URLSearchParams(location.search), k = q.get('clock'); if (k) { localStorage.setItem('wms-clock', JSON.stringify({ url: '', key: k })); history.replaceState(null, '', location.pathname + '#clock'); }
