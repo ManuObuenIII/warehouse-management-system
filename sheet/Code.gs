@@ -13,7 +13,7 @@
  *  - Photos and signatures are saved as files in a Drive folder called "Warehouse photos".
  *  - The app talks to this script with an office key. Phones for the time clock use a separate clock key,
  *    which can only see employee names and clock in or out.
- *  - If you add an "App" HTML file with the built app (index.html), the web app address opens the full app.
+ *  - Add an HTML file named "index" with the index.html from the sheet folder, and the web app address opens the full app.
  *
  * Only the functions doGet, doPost, setup, api, clockRoster, clockPunch and onSheetEdit are public.
  * Every other function ends in "_" so the web page cannot call it.
@@ -76,7 +76,7 @@ function doGet(e) {
   if (q.clock !== undefined || q.k) return clockPage_(q.k || q.clock || '');
   if (q.action) return json_(handle_(q));
   var app = null;
-  try { app = HtmlService.createHtmlOutputFromFile('App'); } catch (err) { }
+  try { app = HtmlService.createHtmlOutputFromFile('index'); } catch (err) { try { app = HtmlService.createHtmlOutputFromFile('App'); } catch (err2) { } }
   if (app) return app.setTitle('Warehouse Management System').addMetaTag('viewport', 'width=device-width, initial-scale=1').setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
   return HtmlService.createHtmlOutput('<p style="font:16px sans-serif;margin:40px">The warehouse sheet server is running. Paste this page\'s address and the office key into the app, under Settings, Shared online version.</p>').setTitle('Warehouse server');
 }

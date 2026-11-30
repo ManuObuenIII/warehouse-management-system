@@ -59,4 +59,4 @@ EOF
 } > index.html
 echo "built index.html ($(wc -c < index.html) bytes)"
 mkdir -p server/public && cp index.html server/public/index.html && cp pwa/* server/public/
-mkdir -p sheet && cp index.html sheet/App.html
+node sheet/make-app.js

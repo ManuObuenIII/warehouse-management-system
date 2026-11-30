@@ -2,6 +2,13 @@
 
 A self-contained web app for an import-and-distribute business in the Philippines (PHP base currency).
 
+## Google Apps Script files
+To run the app from a Google Sheet, you only need two files:
+- [`sheet/Code.gs`](sheet/Code.gs): paste into **Code.gs** in Extensions → Apps Script
+- [`sheet/index.html`](sheet/index.html): add an HTML file named **index** and paste this in
+
+Open each file on GitHub, click **Copy raw file**, and paste it in. Full steps are in [`sheet/SETUP.md`](sheet/SETUP.md).
+
 ## Sign in
 Demo accounts (change the passwords in Settings → Users): admin/admin123, warehouse/warehouse123, sales/sales123, accounting/accounting123.
 Roles: Admin (everything), Warehouse (items, photos, receiving, stock counts, deliveries), Sales (sales orders, returns),

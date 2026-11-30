@@ -4,7 +4,7 @@ A Google spreadsheet keeps the shared data, and every computer and phone reads a
 
 You start in Google Apps Script, and the program makes the spreadsheet for you. You need two files from this `sheet` folder:
 - **Code.gs**, the small program that runs on Google's servers and keeps your spreadsheet.
-- **App.html**, the whole warehouse app. This is optional. Add it if you want the app to open from a web link, with nothing to install.
+- **index.html**, the whole warehouse app, packed so Apps Script can serve it. With it, the web app link opens the full app, with nothing to install.
 
 ## Part 1. Add the program to Apps Script
 
@@ -32,13 +32,11 @@ Already started from a spreadsheet instead (Extensions → Apps Script inside a 
 
 If the spreadsheet is ever deleted, run **setup** again to make a fresh one, then connect the computer that has your data. Your keys stay the same.
 
-## Part 3 (optional). Let the web link open the whole app
-
-Skip this part if everyone will use the desktop app or the downloaded `index.html`.
+## Part 3. Add the app (index.html)
 
 1. In Apps Script, click the **+** next to **Files** and choose **HTML**.
-2. Type the name **App** (exactly, with a capital A) and press Enter.
-3. Delete what is in the new file. Open **App.html** from this folder in Notepad, press **Ctrl+A**, **Ctrl+C**, then paste it into the App file. The file is large, so the paste may take a few seconds.
+2. Type the name **index** (all small letters) and press Enter. Apps Script adds the .html by itself.
+3. Delete what is in the new file. Open **index.html** from this folder in Notepad, press **Ctrl+A**, **Ctrl+C**, then paste it into the index file. Most of it is one long block of letters and numbers. That is the app, compressed, and it is normal.
 4. Press **Ctrl+S** to save.
 
 ## Part 4. Publish it as a web app
@@ -56,7 +54,7 @@ Skip this part if everyone will use the desktop app or the downloaded `index.htm
 
 **First, from the computer that has your real data:**
 
-1. Open the warehouse app. You can use the desktop app, `index.html`, or the web app URL if you did Part 3.
+1. Open the warehouse app. You can use the desktop app, `index.html`, or the web app URL.
 2. Save a backup file first: **Settings → Backups → Save backup file**.
 3. Go to **Settings → Shared online version**.
 4. Paste the **Web app URL** and the **office key**, then click **Connect**.
@@ -78,7 +76,7 @@ Skip this part if everyone will use the desktop app or the downloaded `index.htm
 
 ## Updating the program later
 
-When you get a new **Code.gs** or **App.html**:
+When you get a new **Code.gs** or **index.html**:
 
 1. Paste the new file over the old one in Apps Script, and save.
 2. Click **Deploy → Manage deployments**, then the pencil (edit) icon.
@@ -98,6 +96,6 @@ The web app URL stays the same, so no device needs to be reconnected.
 - **"Run setup first"** Do Part 2.
 - **"The warehouse spreadsheet was deleted or moved"** Run **setup** again (Part 2).
 - **"The address is not the warehouse Google Sheet web app"** The link must end in `/exec`. Copy it again from **Deploy → Manage deployments**.
-- **The web link shows only the top bar and an empty page.** The browser blocked the app from saving data for that link. Update to the newest **App.html** (see "Updating the program later"). After that, open the link with your office key added at the end, like `https://script.google.com/macros/s/…/exec?key=YOUROFFICEKEY`, and bookmark it. The app then connects by itself every time.
+- **The web link shows only the top bar and an empty page.** The browser blocked the app from saving data for that link. Update to the newest **index.html** (see "Updating the program later"). After that, open the link with your office key added at the end, like `https://script.google.com/macros/s/…/exec?key=YOUROFFICEKEY`, and bookmark it. The app then connects by itself every time.
 - **A red box says "The app hit an error"** Send a screenshot of the box. For more detail, press **F12**, click the **Console** tab, and screenshot any red lines.
 - **Changes stopped arriving** Check the dot next to your name at the top of the app. Green means up to date, amber means sending, and red means it cannot reach the sheet. Hover over the dot to see why.
